@@ -1,8 +1,9 @@
-"""API JSON del modulo de identidad (provisional).
+"""API JSON de los modulos de identidad, expediente y entregables (provisional).
 
 Capa de interfaz: traduce HTTP a casos de uso, valida forma de la solicitud y
 gestiona cookies, CSRF y errores. No contiene reglas de negocio.
-Trazabilidad: RF-01, RF-02, DP-25, F-01, F-02, F-22.1.
+Trazabilidad: RF-01, RF-02, RF-03, RF-04, RF-05, RF-06, RF-07, RF-13, RF-14,
+DP-25, F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-22.1.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from urllib.parse import urlsplit
 
 from contrato_tech.application.auth_service import AuthService, AuthenticatedSession
 from contrato_tech.application.contract_service import ContractService
+from contrato_tech.application.deliverable_service import DeliverableService
 from contrato_tech.application.user_service import UserService
 from contrato_tech.config import Settings
 from contrato_tech.domain.identity import (
@@ -50,6 +52,22 @@ CONTRACT_VERSION_ITEM_PATTERN = re.compile(
 )
 CONTRACT_VERSION_ACTIVATE_PATTERN = re.compile(
     rf"^/api/v1/contracts/{_CONTRACT_ID}/versions/(?P<number>[0-9]{{1,9}})/activate$"
+)
+
+_DELIVERABLE_ID = r"(?P<deliverable_id>[A-Za-z0-9_-]{1,64})"
+_SUBMISSION_ID = r"(?P<submission_id>[A-Za-z0-9_-]{1,64})"
+DELIVERABLES_PATTERN = re.compile(
+    rf"^/api/v1/contracts/{_CONTRACT_ID}/deliverables$"
+)
+DELIVERABLE_ITEM_PATTERN = re.compile(
+    rf"^/api/v1/contracts/{_CONTRACT_ID}/deliverables/{_DELIVERABLE_ID}$"
+)
+DELIVERABLE_SUBMISSIONS_PATTERN = re.compile(
+    rf"^/api/v1/contracts/{_CONTRACT_ID}/deliverables/{_DELIVERABLE_ID}/submissions$"
+)
+DELIVERABLE_DECISION_PATTERN = re.compile(
+    rf"^/api/v1/contracts/{_CONTRACT_ID}/deliverables/{_DELIVERABLE_ID}"
+    rf"/submissions/{_SUBMISSION_ID}/decision$"
 )
 
 MAX_LIST_LIMIT = 200
@@ -113,12 +131,14 @@ class Api:
         users: UserService,
         settings: Settings,
         contracts: ContractService | None = None,
+        deliverables: DeliverableService | None = None,
     ) -> None:
         self._auth = auth
         self._users = users
         self._settings = settings
-        #: Opcional para composiciones parciales (pruebas del modulo 1).
+        #: Opcionales para composiciones parciales (pruebas de otros modulos).
         self._contracts = contracts
+        self._deliverables = deliverables
 
     # -- punto de entrada ---------------------------------------------------
 
@@ -185,6 +205,56 @@ class Api:
                 request, match.group("contract_id"), int(match.group("number"))
             )
 
+        match = DELIVERABLE_DECISION_PATTERN.match(path)
+        if match:
+            self._ensure_method(method, {"POST"})
+            return self._decide_submission(
+                request,
+                match.group("contract_id"),
+                match.group("deliverable_id"),
+                match.group("submission_id"),
+            )
+
+        match = DELIVERABLE_SUBMISSIONS_PATTERN.match(path)
+        if match:
+            if method == "GET":
+                return self._list_submissions(
+                    request,
+                    match.group("contract_id"),
+                    match.group("deliverable_id"),
+                )
+            if method == "POST":
+                return self._submit_deliverable(
+                    request,
+                    match.group("contract_id"),
+                    match.group("deliverable_id"),
+                )
+            raise MethodNotAllowedError("Metodo no permitido para este recurso.")
+
+        match = DELIVERABLE_ITEM_PATTERN.match(path)
+        if match:
+            if method == "GET":
+                return self._get_deliverable(
+                    request,
+                    match.group("contract_id"),
+                    match.group("deliverable_id"),
+                )
+            if method == "PATCH":
+                return self._patch_deliverable(
+                    request,
+                    match.group("contract_id"),
+                    match.group("deliverable_id"),
+                )
+            raise MethodNotAllowedError("Metodo no permitido para este recurso.")
+
+        match = DELIVERABLES_PATTERN.match(path)
+        if match:
+            if method == "GET":
+                return self._list_deliverables(request, match.group("contract_id"))
+            if method == "POST":
+                return self._create_deliverable(request, match.group("contract_id"))
+            raise MethodNotAllowedError("Metodo no permitido para este recurso.")
+
         match = CONTRACT_VERSIONS_PATTERN.match(path)
         if match:
             if method == "GET":
@@ -210,8 +280,8 @@ class Api:
             200,
             {
                 "status": "ok",
-                "modules": ["identity", "contracts"],
-                "version": "0.2-provisional",
+                "modules": ["identity", "contracts", "deliverables"],
+                "version": "0.3-provisional",
             },
         )
 
@@ -411,6 +481,155 @@ class Api:
         return _json_response(
             200,
             {"contract": detail.public_dict(), "version": version.public_dict()},
+        )
+
+    # -- entregables (modulo 3) ---------------------------------------------
+
+    def _deliverables_service(self) -> DeliverableService:
+        if self._deliverables is None:
+            raise NotFoundError("Recurso no encontrado.")
+        return self._deliverables
+
+    def _deliverable_payload(self, deliverable) -> dict[str, object]:
+        return {"deliverable": self._deliverables_service().public(deliverable)}
+
+    def _list_deliverables(self, request: Request, contract_id: str) -> Response:
+        auth = self._require_auth(request)
+        service = self._deliverables_service()
+        deliverables = service.list_deliverables(auth, contract_id)
+        return _json_response(
+            200,
+            {
+                "deliverables": [service.public(item) for item in deliverables],
+                "count": len(deliverables),
+            },
+        )
+
+    def _create_deliverable(self, request: Request, contract_id: str) -> Response:
+        auth = self._require_auth(request)
+        self._require_csrf(request, auth)
+        data = self._json_body(request)
+        self._reject_unknown_fields(
+            data,
+            {
+                "contract_version_number",
+                "title",
+                "description",
+                "acceptance_criteria",
+                "due_date",
+            },
+        )
+        deliverable = self._deliverables_service().create_deliverable(
+            auth,
+            contract_id,
+            contract_version_number=data.get("contract_version_number"),
+            title=data.get("title"),
+            description=data.get("description"),
+            acceptance_criteria=data.get("acceptance_criteria"),
+            due_date=data.get("due_date"),
+        )
+        return _json_response(
+            201,
+            self._deliverable_payload(deliverable),
+            {"Location": f"{CONTRACTS_PATH}/{contract_id}/deliverables/{deliverable.id}"},
+        )
+
+    def _get_deliverable(
+        self, request: Request, contract_id: str, deliverable_id: str
+    ) -> Response:
+        auth = self._require_auth(request)
+        deliverable = self._deliverables_service().get_deliverable(
+            auth, contract_id, deliverable_id
+        )
+        return _json_response(200, self._deliverable_payload(deliverable))
+
+    def _patch_deliverable(
+        self, request: Request, contract_id: str, deliverable_id: str
+    ) -> Response:
+        auth = self._require_auth(request)
+        self._require_csrf(request, auth)
+        data = self._json_body(request)
+        self._reject_unknown_fields(
+            data, {"title", "description", "acceptance_criteria", "due_date"}
+        )
+        changes = {
+            name: data[name]
+            for name in ("title", "description", "acceptance_criteria", "due_date")
+            if name in data
+        }
+        deliverable = self._deliverables_service().update_deliverable(
+            auth, contract_id, deliverable_id, **changes
+        )
+        return _json_response(200, self._deliverable_payload(deliverable))
+
+    def _submit_deliverable(
+        self, request: Request, contract_id: str, deliverable_id: str
+    ) -> Response:
+        auth = self._require_auth(request)
+        self._require_csrf(request, auth)
+        data = self._json_body(request)
+        self._reject_unknown_fields(data, {"evidence_note"})
+        submission = self._deliverables_service().submit_deliverable(
+            auth,
+            contract_id,
+            deliverable_id,
+            evidence_note=data.get("evidence_note"),
+        )
+        return _json_response(
+            201,
+            {"submission": submission.public_dict()},
+            {
+                "Location": (
+                    f"{CONTRACTS_PATH}/{contract_id}/deliverables/{deliverable_id}"
+                    f"/submissions/{submission.id}"
+                )
+            },
+        )
+
+    def _list_submissions(
+        self, request: Request, contract_id: str, deliverable_id: str
+    ) -> Response:
+        auth = self._require_auth(request)
+        pairs = self._deliverables_service().list_submissions(
+            auth, contract_id, deliverable_id
+        )
+        items = []
+        for submission, decision in pairs:
+            payload = submission.public_dict()
+            payload["decision"] = decision.public_dict() if decision else None
+            items.append(payload)
+        return _json_response(
+            200, {"submissions": items, "count": len(items)}
+        )
+
+    def _decide_submission(
+        self,
+        request: Request,
+        contract_id: str,
+        deliverable_id: str,
+        submission_id: str,
+    ) -> Response:
+        auth = self._require_auth(request)
+        self._require_csrf(request, auth)
+        data = self._json_body(request)
+        self._reject_unknown_fields(data, {"decision", "observations"})
+        deliverable, submission, decision = (
+            self._deliverables_service().decide_submission(
+                auth,
+                contract_id,
+                deliverable_id,
+                submission_id,
+                decision=data.get("decision"),
+                observations=data.get("observations"),
+            )
+        )
+        return _json_response(
+            200,
+            {
+                "deliverable": self._deliverables_service().public(deliverable),
+                "submission": submission.public_dict(),
+                "decision": decision.public_dict(),
+            },
         )
 
     # -- autenticacion, CSRF y cookies --------------------------------------

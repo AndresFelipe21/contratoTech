@@ -401,6 +401,7 @@ class ContractService:
                 version_number=version_number,
                 status=ContractStatus.ACTIVE,
                 updated_at=now,
+                expected_version_number=previous,
             )
             self._versions.add_event(
                 connection,

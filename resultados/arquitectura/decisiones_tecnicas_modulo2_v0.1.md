@@ -49,7 +49,19 @@
 
 ## 4. Pendientes de aprobación
 
-1. DM2-06: confirmar si AC-03 puede crear contratos (matriz O-01) o mantener la restricción actual.
+1. ~~DM2-06: confirmar si AC-03 puede crear contratos.~~ **Resuelto por decisión
+   del usuario del 22/11/2026: AC-03 puede crear contratos** (ver DM2-14).
 2. DM2-05: decidir si se prefiere 404 para no revelar existencia.
-3. `proyectos/proyecto_actual/docs/README_modulo_identidad.md` §6 aún indica que no se protege el último administrador; requiere actualización cuando se autorice tocar documentos existentes.
+3. `proyectos/proyecto_actual/docs/README_modulo_identidad.md` §6 ya refleja la
+   protección del último administrador (corregido en esta iteración).
 4. VP-S-02, VP-S-03, VP-S-05 y VP-A-05 siguen abiertos (fuera de esta iteración).
+
+## 5. Adenda — 23 de noviembre de 2026
+
+| ID | Decisión | Motivo | Consecuencia | Estado |
+|---|---|---|---|---|
+| DM2-14 | AC-03 (Desarrollador) puede crear contratos | Decisión expresa del usuario del 22/11/2026, alineada con la matriz O-01 | `can_create_contract` incluye `Role.DEVELOPER`; el creador AC-03 entra como miembro `developer` | **Aprobada por el usuario** |
+| DM2-15 | Activación con control optimista (`WHERE current_version_number = ?`) | VP2-01: dos activaciones concurrentes podían intercalarse | Si la vigente cambió, 409 `activation_conflict` y rollback de eventos | Provisional (corrige VP2-01) |
+
+Verificación de la adenda: 107 pruebas OK, incluidas `test_desarrollador_crea_contrato`
+y `test_conflicto_de_activacion_concurrente`.

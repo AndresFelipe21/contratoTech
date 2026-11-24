@@ -11,7 +11,7 @@ import unittest
 from datetime import UTC, datetime
 
 from _support import USER_PASSWORD, AppTestCase
-from contrato_tech.domain.identity import Role
+from contrato_tech.domain.identity import ConflictError, Role
 from contrato_tech.infrastructure.repositories import AuditRepository
 
 PARTIES = [
@@ -421,6 +421,34 @@ class ContractVersionTest(ContractTestCase):
             "version_already_active",
         )
 
+    def test_conflicto_de_activacion_concurrente(self) -> None:
+        """VP2-01: si la version vigente cambio, la activacion no sobrescribe."""
+        from contrato_tech.domain.contracts import ContractStatus
+        from contrato_tech.infrastructure.contract_repositories import (
+            ContractRepository,
+        )
+
+        _, _, response = self._client_with_contract()
+        contract_id = response.json()["contract"]["id"]
+        with self.app.database.connect() as connection:
+            with self.assertRaises(ConflictError) as ctx:
+                ContractRepository().set_current_version(
+                    connection,
+                    contract_id,
+                    version_number=1,
+                    status=ContractStatus.ACTIVE,
+                    updated_at=self.clock(),
+                    expected_version_number=1,  # la real es 0: otro gano la carrera
+                )
+        self.assertEqual(ctx.exception.status, 409)
+        self.assertEqual(ctx.exception.code, "activation_conflict")
+        with self.app.database.connect() as connection:
+            row = connection.execute(
+                "SELECT current_version_number FROM contracts WHERE id = ?",
+                (contract_id,),
+            ).fetchone()
+        self.assertEqual(row["current_version_number"], 0)
+
     def test_versiones_son_inmutables(self) -> None:
         _, _, response = self._client_with_contract()
         contract_id = response.json()["contract"]["id"]
@@ -556,15 +584,27 @@ class ContractPermissionTest(ContractTestCase):
             "forbidden",
         )
 
-    def test_revisor_y_desarrollador_no_crean_contratos(self) -> None:
-        for role in (Role.DEVELOPER, Role.REVIEWER):
-            with self.subTest(role=role.value):
-                user = self.create_user(role)
-                auth = self.login(user.email, USER_PASSWORD)
-                self.assert_error(
-                    self._create_contract(auth), 403, "forbidden"
-                )
+    def test_revisor_no_crea_contratos(self) -> None:
+        user = self.create_user(Role.REVIEWER)
+        auth = self.login(user.email, USER_PASSWORD)
+        self.assert_error(self._create_contract(auth), 403, "forbidden")
         self.assertIn(("access_denied", "denied"), self.audit_actions())
+
+    def test_desarrollador_crea_contrato(self) -> None:
+        """Decision del usuario (22/11/2026): AC-03 puede crear contratos."""
+        user = self.create_user(Role.DEVELOPER)
+        auth = self.login(user.email, USER_PASSWORD)
+        response = self._create_contract(auth)
+        self.assertEqual(response.status, 201, response.body)
+        contract = response.json()["contract"]
+        self.assertEqual(contract["created_by"], user.id)
+        self.assertEqual(contract["status"], "draft")
+        self.assertEqual(contract["current_version_number"], 0)
+        member_ids = {
+            member["user_id"]: member["member_role"]
+            for member in contract["members"]
+        }
+        self.assertEqual(member_ids, {user.id: "developer"})
 
 
 class ContractCsrfTest(ContractTestCase):

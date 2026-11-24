@@ -12,6 +12,7 @@ from typing import Callable
 from contrato_tech.application.auth_service import AuthService
 from contrato_tech.application.authorization import AuthorizationService
 from contrato_tech.application.contract_service import ContractService
+from contrato_tech.application.deliverable_service import DeliverableService
 from contrato_tech.application.user_service import UserService
 from contrato_tech.config import Settings
 from contrato_tech.infrastructure.clock import utc_now
@@ -20,6 +21,11 @@ from contrato_tech.infrastructure.contract_repositories import (
     ContractVersionRepository,
 )
 from contrato_tech.infrastructure.db import Database
+from contrato_tech.infrastructure.deliverable_repositories import (
+    DecisionRepository,
+    DeliverableRepository,
+    SubmissionRepository,
+)
 from contrato_tech.infrastructure.repositories import (
     AuditRepository,
     SessionRepository,
@@ -35,6 +41,7 @@ class Application:
     auth: AuthService
     users: UserService
     contracts: ContractService
+    deliverables: DeliverableService
     api: Api
 
 
@@ -55,6 +62,9 @@ def build_application(
     audit_repo = AuditRepository()
     contracts_repo = ContractRepository()
     versions_repo = ContractVersionRepository()
+    deliverables_repo = DeliverableRepository()
+    submissions_repo = SubmissionRepository()
+    decisions_repo = DecisionRepository()
 
     authorization = AuthorizationService(db=database, audit=audit_repo, now=now)
     auth = AuthService(
@@ -83,8 +93,23 @@ def build_application(
         authorization=authorization,
         now=now,
     )
+    deliverables = DeliverableService(
+        db=database,
+        contracts=contracts_repo,
+        versions=versions_repo,
+        deliverables=deliverables_repo,
+        submissions=submissions_repo,
+        decisions=decisions_repo,
+        audit=audit_repo,
+        authorization=authorization,
+        now=now,
+    )
     api = Api(
-        auth=auth, users=users, contracts=contracts, settings=settings
+        auth=auth,
+        users=users,
+        contracts=contracts,
+        deliverables=deliverables,
+        settings=settings,
     )
     return Application(
         settings=settings,
@@ -92,5 +117,6 @@ def build_application(
         auth=auth,
         users=users,
         contracts=contracts,
+        deliverables=deliverables,
         api=api,
     )

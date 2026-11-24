@@ -88,4 +88,14 @@ El módulo 2 es funcional y trazable, pero no puede declararse estable hasta cor
 4. Reintentar Tester, Seguridad y Auditor independientes.
 5. Módulo 3: alcance, entregables y aceptación (F-05, F-06, F-07).
 
+## 8. Adenda — 23 de noviembre de 2026
+
+| Punto | Resolución |
+|---|---|
+| AC-03 y creación de contratos | **Resuelto por decisión del usuario (22/11/2026):** AC-03 puede crear contratos; implementado y probado. |
+| VP2-01 (activación concurrente) | **Corregido:** `WHERE current_version_number = ?`; 409 `activation_conflict`; prueba añadida. |
+| VP2-02 (403 vs 404) | Sigue pendiente de decisión. |
+| VP2-03 (organizaciones) | Sigue pendiente; se traslada al módulo 3 como VP3-02. |
+| Suite | 107 pruebas, 107 OK (82 previas + 25 del módulo 3). |
+
 **Fin del informe provisional.**

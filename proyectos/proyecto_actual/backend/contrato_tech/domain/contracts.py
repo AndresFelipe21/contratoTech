@@ -83,6 +83,7 @@ class ContractAuditAction(str, Enum):
 class ContractDenialReason(str, Enum):
     ROLE_NOT_ALLOWED = "role_not_allowed"
     NOT_MEMBER = "not_member"
+    SELF_DECISION = "self_decision"
 
 
 # ---------------------------------------------------------------------------
@@ -95,8 +96,16 @@ def _is_active(user: User) -> bool:
 
 
 def can_create_contract(user: User) -> bool:
-    """AC-01 y AC-02 pueden crear contratos."""
-    return _is_active(user) and user.role in {Role.ADMIN, Role.CLIENT}
+    """AC-01, AC-02 y AC-03 pueden crear contratos.
+
+    Decision del usuario (22/11/2026): AC-03 puede crear contratos, alineando
+    la implementacion con la matriz O-01 de la propuesta funcional.
+    """
+    return _is_active(user) and user.role in {
+        Role.ADMIN,
+        Role.CLIENT,
+        Role.DEVELOPER,
+    }
 
 
 def can_read_contract(user: User, *, is_member: bool) -> bool:

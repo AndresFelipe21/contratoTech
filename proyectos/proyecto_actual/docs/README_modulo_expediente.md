@@ -57,7 +57,9 @@ versión ya creada. SQLite opera en `journal_mode=WAL` desde el módulo 1.
    (10–2 000 caracteres) y se puede sobrescribir título, alcance o contenido.
 3. `POST /versions/{n}/activate` fija `current_version_number`, pasa el
    contrato a `active`, registra `superseded` de la anterior (si existía) y
-   `activated` de la nueva. Activar la vigente devuelve 409.
+   `activated` de la nueva. Activar la vigente devuelve 409. La actualización
+   usa control optimista (`WHERE current_version_number = <leída>`): si otra
+   activación cambió la vigente, responde 409 `activation_conflict`.
 4. Un contrato `closed` rechaza cambios, versiones y activaciones (409).
 5. `PATCH` solo admite `title` y `status`; `active` solo se alcanza activando
    una versión y no se vuelve a `draft` con una versión activa.
@@ -66,7 +68,7 @@ versión ya creada. SQLite opera en `journal_mode=WAL` desde el módulo 1.
 
 | Acción | AC-01 | AC-02 | AC-03 | AC-04 |
 |---|---|---|---|---|
-| Crear contrato | Sí | Sí | No | No |
+| Crear contrato | Sí | Sí | Sí | No |
 | Leer contrato y versiones | Todos | Solo miembro | Solo miembro | Solo miembro |
 | Actualizar metadatos | Todos | Solo miembro | No | No |
 | Crear versión | Todos | Solo miembro | Solo miembro | No |
@@ -80,7 +82,7 @@ AC-01 no requiere membresía. Denegar siempre responde 403 y deja entrada
 
 | Método | Ruta | Acceso |
 |---|---|---|
-| POST | `/contracts` | AC-01, AC-02 + CSRF |
+| POST | `/contracts` | AC-01, AC-02, AC-03 + CSRF |
 | GET | `/contracts?limit&offset` | Autenticado (filtra por membresía) |
 | GET | `/contracts/{id}` | Miembro o AC-01 |
 | PATCH | `/contracts/{id}` | AC-01 o AC-02 miembro + CSRF |
@@ -114,8 +116,8 @@ JSON y se guarda canonizado (claves ordenadas) con límite de 32 KiB.
 
 Errores: `{"error":{"code","message"}}` con 400, 401, 403, 404, 405, 409, 422,
 500. Códigos propios: `contract_closed`, `version_already_active`,
-`activation_required`, `active_version_present`, `code_exhausted`,
-`origin_not_allowed`, `last_admin_protected`, `csrf_invalid`.
+`activation_conflict`, `activation_required`, `active_version_present`,
+`code_exhausted`, `origin_not_allowed`, `last_admin_protected`, `csrf_invalid`.
 
 ## 7. Pruebas
 
@@ -139,8 +141,8 @@ motivo obligatorio, cierre, permisos por rol/membresía, auditoría y CSRF.
   contrato; se eligió así para poder auditarla.
 - El creador puede añadir como miembro a cualquier usuario activo: no existe
   modelo de organizaciones ni validación de pertenencia.
-- AC-03 no puede crear contratos en esta entrega; la matriz O-01 le concede
-  esa capacidad y requiere decisión.
+- AC-03 puede crear contratos desde la decisión del usuario del 22/11/2026,
+  alineada con la matriz O-01.
 - Correlativo limitado a 9 999 contratos por año.
 - Sin purga ni retención de eventos; SQLite serializa escrituras.
 - Pendiente revisión independiente de Tester, Seguridad y Auditor.

@@ -143,4 +143,14 @@ Registradas el 21 de noviembre de 2026 como **decisiones iniciales para el MVP**
 | Respondidas | 26 |
 | Aprobadas | 26 |
 
-**Fin del registro — v0.1. No contiene decisiones tomadas.**
+## 10. Adenda — decisión posterior del usuario (22/11/2026)
+
+| ID | Tema | Decisión del usuario | Motivo | Estado |
+|---|---|---|---|---|
+| AC-03-CREATE | Creación de contratos por AC-03 (Desarrollador) | **Sí, AC-03 puede crear contratos** | Decisión expresa del usuario del 22/11/2026; alinea la implementación con la matriz O-01 de la propuesta funcional | **Aprobada por el usuario** |
+
+> Esta adenda no modifica las DP-01 a DP-26 ni la versión 0.1 del registro.
+> Implementada en `domain/contracts.py` (`can_create_contract`) y verificada con
+> `test_desarrollador_crea_contrato`.
+
+**Fin del registro — v0.1. Las decisiones aprobadas constan en las secciones 1.1 y 10.**

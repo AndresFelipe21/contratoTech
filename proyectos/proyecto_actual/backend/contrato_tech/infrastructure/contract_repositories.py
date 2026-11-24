@@ -167,12 +167,29 @@ class ContractRepository:
         version_number: int,
         status: ContractStatus,
         updated_at,
+        expected_version_number: int,
     ) -> None:
-        connection.execute(
+        """Actualiza la version vigente con control optimista (VP2-01).
+
+        Solo actualiza si la version vigente sigue siendo la leida por el caso
+        de uso. Si otra activacion gano la carrera, se responde 409.
+        """
+        cursor = connection.execute(
             "UPDATE contracts SET current_version_number = ?, status = ?,"
-            " updated_at = ? WHERE id = ?",
-            (version_number, status.value, to_iso(updated_at), contract_id),
+            " updated_at = ? WHERE id = ? AND current_version_number = ?",
+            (
+                version_number,
+                status.value,
+                to_iso(updated_at),
+                contract_id,
+                expected_version_number,
+            ),
         )
+        if cursor.rowcount != 1:
+            raise ConflictError(
+                "La version activa cambio durante la operacion. Recargue e intente de nuevo.",
+                code="activation_conflict",
+            )
 
     # -- partes -------------------------------------------------------------
 
