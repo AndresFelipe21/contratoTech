@@ -1,8 +1,8 @@
-# Módulo 3 — Alcance, entregables y aceptación (provisional)
+# Módulo 3 — Alcance, entregables y aceptación (aprobado como base del MVP)
 
-> Implementación provisional amparada por
-> `resultados/aprobaciones/autorizacion_desarrollo_provisional_2026-11-22.md`.
-> No aprueba requisitos ni arquitectura. Trazabilidad: F-05, F-06, F-07, RF-06,
+> Implementación **aprobada como base del MVP** por el acta
+> `resultados/aprobaciones/acta_aprobacion_definitiva_v1.1.md` (23/11/2026).
+> La aprobación es de base, no de producción. Trazabilidad: F-05, F-06, F-07, RF-06,
 > RF-07, RF-13, RF-14, RN-03, RN-05, RN-06, DP-04, DP-07.
 
 ## 1. Alcance implementado

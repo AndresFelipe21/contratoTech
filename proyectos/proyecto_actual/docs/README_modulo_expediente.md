@@ -1,8 +1,8 @@
-# Módulo 2 — Expediente y versiones (provisional)
+# Módulo 2 — Expediente y versiones (aprobado como base del MVP)
 
-> Implementación provisional amparada por
-> `resultados/aprobaciones/autorizacion_desarrollo_provisional_2026-11-22.md`.
-> No aprueba requisitos ni arquitectura. Trazabilidad: F-03, F-04, RF-03,
+> Implementación **aprobada como base del MVP** por el acta
+> `resultados/aprobaciones/acta_aprobacion_definitiva_v1.1.md` (23/11/2026).
+> La aprobación es de base, no de producción. Trazabilidad: F-03, F-04, RF-03,
 > RF-04, RF-05, RN-01, RN-02.
 
 ## 1. Alcance implementado

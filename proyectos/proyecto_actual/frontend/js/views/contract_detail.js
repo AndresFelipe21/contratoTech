@@ -1,0 +1,597 @@
+/** Detalle del contrato: resumen, partes, versiones y entregables. */
+
+import { api, ApiError } from "../api.js";
+import {
+  alertBox,
+  confirmDialog,
+  emptyState,
+  field,
+  openModal,
+  statusBadge,
+  toast,
+} from "../components.js";
+import { el } from "../dom.js";
+import {
+  contractStatusLabel,
+  formatDate,
+  formatDateTime,
+  memberRoleLabel,
+  shortId,
+} from "../format.js";
+import { sectionsEditor, sectionsFromContent } from "../forms.js";
+import {
+  canActivateVersion,
+  canCreateVersion,
+  canUpdateContract,
+} from "../permissions.js";
+import { renderDeliverablesPanel } from "./deliverable_view.js";
+
+function renderContent(content) {
+  const sections = sectionsFromContent(content);
+  if (sections.length) {
+    return el(
+      "div",
+      { class: "sections" },
+      ...sections.map((section) =>
+        el(
+          "div",
+          { class: "section-block" },
+          el("div", { class: "section-block__key" }, section.key || "Sección"),
+          el("p", { class: "pre-wrap" }, section.text || "")
+        )
+      )
+    );
+  }
+  return el("pre", { class: "pre" }, JSON.stringify(content ?? {}, null, 2));
+}
+
+function openVersionModal(version) {
+  openModal({
+    title: `Versión ${version.version_number}`,
+    wide: true,
+    body: el(
+      "div",
+      { class: "stack" },
+      el(
+        "dl",
+        { class: "dl" },
+        el("dt", {}, "Título"),
+        el("dd", {}, version.title),
+        el("dt", {}, "Resumen del alcance"),
+        el("dd", {}, version.scope_summary),
+        el("dt", {}, "Motivo del cambio"),
+        el("dd", {}, version.change_reason),
+        el("dt", {}, "Creada"),
+        el("dd", {}, `${formatDateTime(version.created_at)} · ${shortId(version.created_by)}`)
+      ),
+      el("h3", { class: "card__title" }, "Contenido"),
+      renderContent(version.content)
+    ),
+    actions: [{ label: "Cerrar", variant: "secondary", onClick: (close) => close() }],
+  });
+}
+
+function openEditMetadataModal(ctx, contract) {
+  const title = el("input", {
+    class: "input",
+    type: "text",
+    value: contract.title,
+    attrs: { maxlength: "200" },
+  });
+  const status = el(
+    "select",
+    { class: "select" },
+    el("option", { value: "draft", selected: contract.status === "draft" }, "Borrador"),
+    el("option", { value: "closed", selected: contract.status === "closed" }, "Cerrado")
+  );
+  if (contract.has_active_version) {
+    status.querySelector('option[value="draft"]').disabled = true;
+  }
+  const errorBox = el("div");
+  let submitting = false;
+
+  const modal = openModal({
+    title: "Editar metadatos",
+    body: el(
+      "form",
+      { class: "form" },
+      field("Título", title, { required: true }),
+      field("Estado", status, {
+        hint: "El estado «Vigente» solo se alcanza activando una versión.",
+      }),
+      el(
+        "p",
+        { class: "small muted" },
+        "El cierre es definitivo: no se admiten cambios posteriores en el contrato."
+      ),
+      errorBox
+    ),
+    actions: [
+      { label: "Cancelar", variant: "secondary", onClick: (close) => close() },
+      {
+        label: "Guardar cambios",
+        onClick: async () => {
+          if (submitting) {
+            return;
+          }
+          errorBox.replaceChildren();
+          submitting = true;
+          try {
+            await api.updateContract(contract.id, {
+              title: title.value.trim(),
+              status: status.value,
+            });
+            toast("Metadatos actualizados.", "success");
+            modal.close();
+            await ctx.rerender();
+          } catch (error) {
+            errorBox.appendChild(
+              alertBox(
+                error instanceof ApiError ? error.message : "No se pudo actualizar."
+              )
+            );
+          } finally {
+            submitting = false;
+          }
+        },
+      },
+    ],
+  });
+}
+
+function openCreateVersionModal(ctx, contract, versions) {
+  const base =
+    versions.find((version) => version.version_number === contract.current_version_number) ||
+    versions[versions.length - 1];
+  const reason = el("textarea", {
+    class: "textarea",
+    attrs: { rows: "3", maxlength: "2000", required: true },
+  });
+  const title = el("input", {
+    class: "input",
+    type: "text",
+    value: base ? base.title : contract.title,
+    attrs: { maxlength: "200" },
+  });
+  const scope = el("textarea", {
+    class: "textarea",
+    attrs: { rows: "3", maxlength: "5000" },
+    text: base ? base.scope_summary : "",
+  });
+  const sections = sectionsEditor(sectionsFromContent(base ? base.content : null));
+  const errorBox = el("div");
+  let submitting = false;
+
+  const modal = openModal({
+    title: "Nueva versión",
+    wide: true,
+    body: el(
+      "form",
+      { class: "form" },
+      el(
+        "p",
+        { class: "small muted" },
+        `Se crea a partir de la versión ${base ? base.version_number : "actual"}. La versión anterior no se modifica.`
+      ),
+      field("Motivo del cambio", reason, {
+        required: true,
+        hint: "Entre 10 y 2 000 caracteres. Obligatorio para la trazabilidad.",
+      }),
+      field("Título", title, { required: true }),
+      field("Resumen del alcance", scope, { required: true }),
+      el("h3", { class: "card__title" }, "Contenido por secciones"),
+      sections.node,
+      errorBox
+    ),
+    actions: [
+      { label: "Cancelar", variant: "secondary", onClick: (close) => close() },
+      {
+        label: "Crear versión",
+        onClick: async () => {
+          if (submitting) {
+            return;
+          }
+          errorBox.replaceChildren();
+          if (!reason.value.trim()) {
+            errorBox.appendChild(alertBox("El motivo del cambio es obligatorio."));
+            return;
+          }
+          submitting = true;
+          try {
+            await api.createVersion(contract.id, {
+              change_reason: reason.value.trim(),
+              title: title.value.trim(),
+              scope_summary: scope.value.trim(),
+              content: { sections: sections.read() },
+            });
+            toast("Versión creada.", "success");
+            modal.close();
+            await ctx.rerender();
+          } catch (error) {
+            errorBox.appendChild(
+              alertBox(
+                error instanceof ApiError ? error.message : "No se pudo crear la versión."
+              )
+            );
+          } finally {
+            submitting = false;
+          }
+        },
+      },
+    ],
+  });
+}
+
+async function activateVersion(ctx, contract, version) {
+  const confirmed = await confirmDialog({
+    title: "Activar versión",
+    message: `La versión ${version.version_number} pasará a ser la vigente y la anterior quedará reemplazada. ¿Continuar?`,
+    confirmLabel: "Activar",
+  });
+  if (!confirmed) {
+    return;
+  }
+  try {
+    await api.activateVersion(contract.id, version.version_number);
+    toast(`Versión ${version.version_number} activada.`, "success");
+    await ctx.rerender();
+  } catch (error) {
+    toast(
+      error instanceof ApiError ? error.message : "No se pudo activar la versión.",
+      "error"
+    );
+  }
+}
+
+function renderSummary(contract) {
+  return el(
+    "div",
+    { class: "stack" },
+    el(
+      "div",
+      { class: "grid grid--2" },
+      el(
+        "section",
+        { class: "card" },
+        el("div", { class: "card__head" }, el("h2", { class: "card__title" }, "Partes")),
+        el(
+          "div",
+          { class: "card__body table-wrap" },
+          el(
+            "table",
+            { class: "table" },
+            el(
+              "thead",
+              {},
+              el(
+                "tr",
+                {},
+                el("th", { attrs: { scope: "col" } }, "Tipo"),
+                el("th", { attrs: { scope: "col" } }, "Razón social"),
+                el("th", { attrs: { scope: "col" } }, "Representante"),
+                el("th", { attrs: { scope: "col" } }, "Contacto")
+              )
+            ),
+            el(
+              "tbody",
+              {},
+              ...contract.parties.map((party) =>
+                el(
+                  "tr",
+                  {},
+                  el("td", {}, party.party_type === "client" ? "Cliente" : "Desarrollador"),
+                  el(
+                    "td",
+                    {},
+                    party.legal_name,
+                    party.tax_id ? el("div", { class: "small muted" }, party.tax_id) : null
+                  ),
+                  el("td", {}, party.representative),
+                  el(
+                    "td",
+                    {},
+                    party.email,
+                    party.user_id
+                      ? el("div", { class: "small muted mono" }, shortId(party.user_id))
+                      : null
+                  )
+                )
+              )
+            )
+          )
+        )
+      ),
+      el(
+        "section",
+        { class: "card" },
+        el("div", { class: "card__head" }, el("h2", { class: "card__title" }, "Miembros")),
+        el(
+          "div",
+          { class: "card__body" },
+          contract.members.length
+            ? el(
+                "ul",
+                { class: "stack" },
+                ...contract.members.map((member) =>
+                  el(
+                    "li",
+                    { class: "row row--between" },
+                    el("span", { class: "mono" }, shortId(member.user_id)),
+                    statusBadge("neutral", memberRoleLabel(member.member_role))
+                  )
+                )
+              )
+            : el("p", { class: "muted" }, "Sin miembros registrados.")
+        )
+      )
+    ),
+    el(
+      "section",
+      { class: "card" },
+      el("div", { class: "card__head" }, el("h2", { class: "card__title" }, "Metadatos")),
+      el(
+        "div",
+        { class: "card__body" },
+        el(
+          "dl",
+          { class: "dl" },
+          el("dt", {}, "Código"),
+          el("dd", { class: "mono" }, contract.code),
+          el("dt", {}, "Estado"),
+          el("dd", {}, statusBadge(contract.status, contractStatusLabel(contract.status))),
+          el("dt", {}, "Versión vigente"),
+          el(
+            "dd",
+            {},
+            contract.has_active_version ? `v${contract.current_version_number}` : "Sin versión vigente"
+          ),
+          el("dt", {}, "Creado"),
+          el("dd", {}, formatDateTime(contract.created_at)),
+          el("dt", {}, "Actualizado"),
+          el("dd", {}, formatDateTime(contract.updated_at)),
+          el("dt", {}, "Creador"),
+          el("dd", { class: "mono" }, shortId(contract.created_by))
+        )
+      )
+    )
+  );
+}
+
+function renderVersions(ctx, contract, versions) {
+  if (!versions.length) {
+    return emptyState("Sin versiones", "El contrato no tiene versiones registradas.");
+  }
+  return el(
+    "section",
+    { class: "card" },
+    el(
+      "div",
+      { class: "card__head" },
+      el("h2", { class: "card__title" }, "Historial de versiones"),
+      el(
+        "p",
+        { class: "card__hint" },
+        "Las versiones son inmutables: solo se crean nuevas."
+      )
+    ),
+    el(
+      "div",
+      { class: "table-wrap" },
+      el(
+        "table",
+        { class: "table" },
+        el(
+          "thead",
+          {},
+          el(
+            "tr",
+            {},
+            el("th", { attrs: { scope: "col" } }, "Versión"),
+            el("th", { attrs: { scope: "col" } }, "Título"),
+            el("th", { attrs: { scope: "col" } }, "Motivo"),
+            el("th", { attrs: { scope: "col" } }, "Creada"),
+            el("th", { attrs: { scope: "col" } }, "Acciones")
+          )
+        ),
+        el(
+          "tbody",
+          {},
+          ...versions.map((version) => {
+            const isCurrent = version.version_number === contract.current_version_number;
+            const canActivate =
+              !isCurrent &&
+              contract.status !== "closed" &&
+              canActivateVersion(ctx.user, contract);
+            return el(
+              "tr",
+              {},
+              el(
+                "td",
+                {},
+                `v${version.version_number}`,
+                isCurrent ? el("div", {}, statusBadge("active", "Vigente")) : null
+              ),
+              el("td", {}, version.title),
+              el("td", { class: "small muted" }, version.change_reason),
+              el("td", { class: "small muted" }, formatDateTime(version.created_at)),
+              el(
+                "td",
+                {},
+                el(
+                  "div",
+                  { class: "table__actions" },
+                  el(
+                    "button",
+                    {
+                      class: "btn btn--secondary btn--small",
+                      type: "button",
+                      onClick: () => openVersionModal(version),
+                    },
+                    "Ver"
+                  ),
+                  canActivate
+                    ? el(
+                        "button",
+                        {
+                          class: "btn btn--small",
+                          type: "button",
+                          onClick: () => activateVersion(ctx, contract, version),
+                        },
+                        "Activar"
+                      )
+                    : null
+                )
+              )
+            );
+          })
+        )
+      )
+    )
+  );
+}
+
+export async function renderContractDetail(ctx, contractId) {
+  let contract;
+  let versions;
+  let deliverables;
+  try {
+    const [contractPayload, versionsPayload, deliverablesPayload] = await Promise.all([
+      api.getContract(contractId),
+      api.listVersions(contractId),
+      api.listDeliverables(contractId),
+    ]);
+    contract = contractPayload.contract;
+    versions = versionsPayload.versions || [];
+    deliverables = deliverablesPayload.deliverables || [];
+  } catch (error) {
+    return el(
+      "div",
+      { class: "stack" },
+      alertBox(
+        error instanceof ApiError ? error.message : "No se pudo cargar el contrato."
+      ),
+      el("a", { class: "btn btn--secondary", href: "#/contracts" }, "Volver a contratos")
+    );
+  }
+
+  const actions = [];
+  if (contract.status !== "closed" && canUpdateContract(ctx.user, contract)) {
+    actions.push(
+      el(
+        "button",
+        {
+          class: "btn btn--secondary",
+          type: "button",
+          onClick: () => openEditMetadataModal(ctx, contract),
+        },
+        "Editar metadatos"
+      )
+    );
+  }
+  if (contract.status !== "closed" && canCreateVersion(ctx.user, contract)) {
+    actions.push(
+      el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          onClick: () => openCreateVersionModal(ctx, contract, versions),
+        },
+        "Nueva versión"
+      )
+    );
+  }
+
+  const panelHost = el("div", { class: "tab-panel" });
+  const tabs = [
+    { id: "resumen", label: "Resumen" },
+    { id: "versiones", label: `Versiones (${versions.length})` },
+    { id: "entregables", label: `Entregables (${deliverables.length})` },
+  ];
+  const tabButtons = tabs.map((tab) =>
+    el(
+      "button",
+      {
+        class: "tab",
+        type: "button",
+        dataset: { tab: tab.id },
+        onClick: () => showTab(tab.id),
+      },
+      tab.label
+    )
+  );
+
+  function showTab(id) {
+    tabButtons.forEach((button) => {
+      const active = button.dataset.tab === id;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    if (id === "resumen") {
+      panelHost.replaceChildren(renderSummary(contract));
+    } else if (id === "versiones") {
+      panelHost.replaceChildren(renderVersions(ctx, contract, versions));
+    } else {
+      panelHost.replaceChildren(
+        renderDeliverablesPanel(ctx, contract, versions, deliverables)
+      );
+    }
+  }
+
+  const root = el(
+    "div",
+    { class: "stack" },
+    el(
+      "div",
+      { class: "breadcrumbs" },
+      el("a", { href: "#/contracts" }, "Contratos"),
+      el("span", { attrs: { "aria-hidden": "true" } }, "/"),
+      el("span", {}, contract.code)
+    ),
+    el(
+      "div",
+      { class: "page-head" },
+      el(
+        "div",
+        { class: "page-head__text" },
+        el("h1", {}, contract.title),
+        el(
+          "div",
+          { class: "meta-list" },
+          el("span", {}, "Código ", el("strong", {}, contract.code)),
+          el(
+            "span",
+            {},
+            "Estado ",
+            el("strong", {}, contractStatusLabel(contract.status))
+          ),
+          el(
+            "span",
+            {},
+            "Versión ",
+            el(
+              "strong",
+              {},
+              contract.has_active_version ? `v${contract.current_version_number}` : "—"
+            )
+          ),
+          el("span", {}, "Actualizado ", el("strong", {}, formatDate(contract.updated_at)))
+        )
+      ),
+      actions.length ? el("div", { class: "page-head__actions" }, ...actions) : null
+    ),
+    el(
+      "div",
+      { class: "card" },
+      el(
+        "div",
+        { class: "tabs", attrs: { role: "tablist", "aria-label": "Secciones del contrato" } },
+        ...tabButtons
+      ),
+      el("div", { class: "card__body" }, panelHost)
+    )
+  );
+
+  showTab("resumen");
+  return root;
+}

@@ -1,8 +1,8 @@
-# Módulo 1 — Identidad y acceso (provisional)
+# Módulo 1 — Identidad y acceso (aprobado como base del MVP)
 
-> Implementación provisional amparada por
-> `resultados/aprobaciones/autorizacion_desarrollo_provisional_2026-11-22.md`.
-> No aprueba requisitos ni arquitectura. Trazabilidad: F-01, F-02, F-22.1,
+> Implementación **aprobada como base del MVP** por el acta
+> `resultados/aprobaciones/acta_aprobacion_definitiva_v1.1.md` (23/11/2026).
+> La aprobación es de base, no de producción. Trazabilidad: F-01, F-02, F-22.1,
 > RF-01, RF-02, RN-11, DP-25.
 
 ## 1. Alcance implementado

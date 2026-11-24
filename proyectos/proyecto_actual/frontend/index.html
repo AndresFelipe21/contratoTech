@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>ContratoTech · Gestión de contratos de software</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido principal</a>
+
+  <header id="topbar" class="topbar" hidden>
+    <div class="topbar__inner">
+      <a class="brand" href="#/contracts" aria-label="ContratoTech, ir a contratos">
+        <span class="brand__mark" aria-hidden="true">CT</span>
+        <span class="brand__name">ContratoTech</span>
+      </a>
+      <nav class="nav" aria-label="Navegación principal">
+        <a class="nav__link" href="#/contracts" data-nav="contracts">Contratos</a>
+        <a class="nav__link" href="#/users" data-nav="users" id="nav-users" hidden>Usuarios</a>
+      </nav>
+      <div class="session">
+        <div class="session__identity">
+          <span class="session__name" id="session-name"></span>
+          <span class="session__role" id="session-role"></span>
+        </div>
+        <button class="btn btn--ghost btn--small" type="button" id="logout-button">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main" tabindex="-1">
+    <div id="app" class="app" aria-live="polite"></div>
+  </main>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

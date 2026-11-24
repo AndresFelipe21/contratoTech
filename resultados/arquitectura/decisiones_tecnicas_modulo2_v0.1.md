@@ -6,7 +6,7 @@
 | Documento | Decisiones técnicas nuevas de la iteración |
 | Versión | 0.1 |
 | Fecha | 22 de noviembre de 2026 |
-| Estado | **Provisional. Requiere aprobación.** |
+| Estado | **Aprobadas por el usuario el 23/11/2026 como base del MVP** (acta `resultados/aprobaciones/acta_aprobacion_definitiva_v1.1.md`). |
 
 > Registra decisiones tomadas para implementar el módulo 2 y corregir los
 > hallazgos VP-S-01, VP-S-04 y VP-A-01. No modifica requisitos ni la

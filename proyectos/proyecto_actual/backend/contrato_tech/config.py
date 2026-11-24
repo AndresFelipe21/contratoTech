@@ -15,8 +15,10 @@ from pathlib import Path
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = PACKAGE_DIR.parent
+PROJECT_DIR = BACKEND_DIR.parent
 DEFAULT_DB_PATH = BACKEND_DIR / "var" / "contratotech.db"
 DEFAULT_MIGRATIONS_DIR = PACKAGE_DIR / "migrations"
+DEFAULT_FRONTEND_DIR = PROJECT_DIR / "frontend"
 
 # Parametros provisionales de seguridad (DP-25).
 DEFAULT_PBKDF2_ITERATIONS = 600_000
@@ -59,6 +61,7 @@ class Settings:
 
     db_path: Path = DEFAULT_DB_PATH
     migrations_dir: Path = DEFAULT_MIGRATIONS_DIR
+    frontend_dir: Path = DEFAULT_FRONTEND_DIR
     host: str = "127.0.0.1"
     port: int = 8080
     password_iterations: int = DEFAULT_PBKDF2_ITERATIONS
@@ -93,8 +96,14 @@ class Settings:
         db_raw = os.environ.get("CONTRATOTECH_DB_PATH")
         db_path = Path(db_raw).expanduser() if db_raw else cls.db_path
 
+        frontend_raw = os.environ.get("CONTRATOTECH_FRONTEND_DIR")
+        frontend_dir = (
+            Path(frontend_raw).expanduser() if frontend_raw else cls.frontend_dir
+        )
+
         return cls(
             db_path=db_path,
+            frontend_dir=frontend_dir,
             host=host,
             port=port,
             secure_cookies=_env_flag("CONTRATOTECH_SECURE_COOKIE"),

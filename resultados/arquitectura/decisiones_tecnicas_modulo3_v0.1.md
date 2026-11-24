@@ -6,7 +6,7 @@
 | Documento | Decisiones técnicas del módulo de entregables |
 | Versión | 0.1 |
 | Fecha | 23 de noviembre de 2026 |
-| Estado | **Provisional. Requiere aprobación.** |
+| Estado | **Aprobadas por el usuario el 23/11/2026 como base del MVP** (acta `resultados/aprobaciones/acta_aprobacion_definitiva_v1.1.md`). |
 
 > Registra las decisiones tomadas para implementar F-05, F-06 y F-07
 > (alcance, entregables y aceptación). No modifica requisitos, la propuesta

@@ -1,0 +1,100 @@
+/**
+ * Reglas de visibilidad de la interfaz.
+ *
+ * Reflejan los permisos del backend (modulos 1 a 3) para ocultar acciones que
+ * serian denegadas. La decision final siempre la toma el backend: si una accion
+ * se ejecuta y el servidor responde 403, la interfaz muestra el error.
+ */
+
+export const ROLE = {
+  ADMIN: "AC-01",
+  CLIENT: "AC-02",
+  DEVELOPER: "AC-03",
+  REVIEWER: "AC-04",
+};
+
+export function isAdmin(user) {
+  return Boolean(user) && user.role === ROLE.ADMIN;
+}
+
+export function isMember(contract, userId) {
+  if (!contract || !Array.isArray(contract.members) || !userId) {
+    return false;
+  }
+  return contract.members.some((member) => member.user_id === userId);
+}
+
+export function canManageUsers(user) {
+  return isAdmin(user);
+}
+
+export function canCreateContract(user) {
+  return Boolean(user) && [ROLE.ADMIN, ROLE.CLIENT, ROLE.DEVELOPER].includes(user.role);
+}
+
+export function canUpdateContract(user, contract) {
+  if (!user) {
+    return false;
+  }
+  if (user.role === ROLE.ADMIN) {
+    return true;
+  }
+  return user.role === ROLE.CLIENT && isMember(contract, user.id);
+}
+
+export function canCreateVersion(user, contract) {
+  if (!user) {
+    return false;
+  }
+  if (user.role === ROLE.ADMIN) {
+    return true;
+  }
+  return [ROLE.CLIENT, ROLE.DEVELOPER].includes(user.role) && isMember(contract, user.id);
+}
+
+export function canActivateVersion(user, contract) {
+  if (!user) {
+    return false;
+  }
+  if (user.role === ROLE.ADMIN) {
+    return true;
+  }
+  return user.role === ROLE.CLIENT && isMember(contract, user.id);
+}
+
+export function canCreateDeliverable(user, contract) {
+  if (!user) {
+    return false;
+  }
+  if (user.role === ROLE.ADMIN) {
+    return true;
+  }
+  return [ROLE.CLIENT, ROLE.DEVELOPER].includes(user.role) && isMember(contract, user.id);
+}
+
+export function canUpdateDeliverable(user, contract, deliverable) {
+  return (
+    canCreateDeliverable(user, contract) &&
+    Boolean(deliverable) &&
+    deliverable.status === "pending"
+  );
+}
+
+export function canSubmitDeliverable(user, contract) {
+  if (!user || !isMember(contract, user.id)) {
+    return false;
+  }
+  return [ROLE.ADMIN, ROLE.DEVELOPER].includes(user.role);
+}
+
+export function canDecideDeliverable(user, contract, submission) {
+  if (!user || !submission) {
+    return false;
+  }
+  return (
+    user.role === ROLE.CLIENT &&
+    isMember(contract, user.id) &&
+    submission.status === "submitted" &&
+    submission.submitted_by !== user.id
+  );
+}

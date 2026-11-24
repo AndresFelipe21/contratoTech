@@ -122,11 +122,18 @@ def main(argv: list[str] | None = None) -> int:
         LOGGER.warning(
             "Cookies sin flag Secure (entorno local). Use TLS en proxy inverso fuera de localhost."
         )
+    frontend_dir: Path | None = settings.frontend_dir
+    if frontend_dir is not None and not frontend_dir.is_dir():
+        LOGGER.warning(
+            "No se encontro el frontend en %s; solo se sirve la API.", frontend_dir
+        )
+        frontend_dir = None
     serve(
         application.api,
         settings.host,
         settings.port,
         max_request_bytes=settings.max_request_bytes,
+        static_dir=frontend_dir,
     )
     return 0
 

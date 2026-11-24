@@ -7,7 +7,7 @@
 | Versión | 0.1 |
 | Fecha | 22 de noviembre de 2026 |
 | Autor | Agente Orquestador |
-| Estado | **Propuesta provisional. No aprobada.** |
+| Estado | **Aprobada por el usuario el 23/11/2026 como base del MVP** (acta `resultados/aprobaciones/acta_aprobacion_definitiva_v1.1.md`). |
 | Base | Propuesta funcional v0.2 (NO CONFORME) y 26 decisiones aprobadas |
 
 > Documento provisional amparado por `resultados/aprobaciones/autorizacion_desarrollo_provisional_2026-11-22.md`. No sustituye la aprobación de arquitectura.

@@ -9,11 +9,13 @@ from __future__ import annotations
 import logging
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Mapping
 from urllib.parse import parse_qs, urlsplit
 
 from contrato_tech.config import MAX_REQUEST_BYTES
 from contrato_tech.interfaces.http_api import Api, Request, Response, error_response
+from contrato_tech.interfaces.static_files import StaticFiles
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +49,29 @@ class _Handler(BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:  # noqa: N802
         self._handle("DELETE")
 
+    def do_HEAD(self) -> None:  # noqa: N802
+        self._handle("HEAD")
+
     # -- traduccion ---------------------------------------------------------
 
     def _handle(self, method: str) -> None:
         server = self.server
+        path = urlsplit(self.path).path
+        if server.static_files is not None and not path.startswith("/api/"):
+            if method not in {"GET", "HEAD"}:
+                self._write(
+                    error_response(
+                        405,
+                        "method_not_allowed",
+                        "Metodo no permitido para este recurso.",
+                    ),
+                    extra_headers={"Allow": "GET, HEAD"},
+                )
+                return
+            self._write(
+                server.static_files.response_for(path)
+            )
+            return
         try:
             request = self._build_request(method, server.max_request_bytes)
         except _RequestRejected as rejected:
@@ -143,9 +164,11 @@ class ContratoTechHTTPServer(ThreadingHTTPServer):
         api: Api,
         *,
         max_request_bytes: int = MAX_REQUEST_BYTES,
+        static_files: StaticFiles | None = None,
     ) -> None:
         self.api = api
         self.max_request_bytes = max_request_bytes
+        self.static_files = static_files
         super().__init__(server_address, _Handler)
 
 
@@ -155,9 +178,13 @@ def build_server(
     port: int,
     *,
     max_request_bytes: int = MAX_REQUEST_BYTES,
+    static_dir: Path | str | None = None,
 ) -> ContratoTechHTTPServer:
     return ContratoTechHTTPServer(
-        (host, port), api, max_request_bytes=max_request_bytes
+        (host, port),
+        api,
+        max_request_bytes=max_request_bytes,
+        static_files=StaticFiles(static_dir) if static_dir is not None else None,
     )
 
 
@@ -167,9 +194,18 @@ def serve(
     port: int,
     *,
     max_request_bytes: int = MAX_REQUEST_BYTES,
+    static_dir: Path | str | None = None,
 ) -> None:
-    server = build_server(api, host, port, max_request_bytes=max_request_bytes)
+    server = build_server(
+        api,
+        host,
+        port,
+        max_request_bytes=max_request_bytes,
+        static_dir=static_dir,
+    )
     logger.info("Servidor escuchando en http://%s:%s", host, server.server_address[1])
+    if static_dir is not None:
+        logger.info("Frontend estatico: %s", Path(static_dir).resolve())
     try:
         server.serve_forever()
     except KeyboardInterrupt:
