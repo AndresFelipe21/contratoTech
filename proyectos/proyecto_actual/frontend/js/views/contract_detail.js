@@ -450,7 +450,14 @@ function renderVersions(ctx, contract, versions) {
   );
 }
 
+let activePanelId = "resumen";
+let activeContractId = null;
+
 export async function renderContractDetail(ctx, contractId) {
+  if (activeContractId !== contractId) {
+    activeContractId = contractId;
+    activePanelId = "resumen";
+  }
   let contract;
   let versions;
   let deliverables;
@@ -522,6 +529,7 @@ export async function renderContractDetail(ctx, contractId) {
   );
 
   function showTab(id) {
+    activePanelId = id;
     tabButtons.forEach((button) => {
       const active = button.dataset.tab === id;
       button.classList.toggle("is-active", active);
@@ -592,6 +600,6 @@ export async function renderContractDetail(ctx, contractId) {
     )
   );
 
-  showTab("resumen");
+  showTab(activePanelId);
   return root;
 }
