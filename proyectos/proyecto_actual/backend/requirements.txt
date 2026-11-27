@@ -1,0 +1,3 @@
+# Dependencia opcional requerida solo al conectar con PostgreSQL / Supabase.
+# El modo local con SQLite no requiere paquetes externos.
+psycopg[binary,pool]>=3.2.0,<4.0.0

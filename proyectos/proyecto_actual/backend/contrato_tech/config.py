@@ -9,7 +9,7 @@ descuido. No se leen archivos .env ni se registran valores sensibles.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
@@ -18,6 +18,7 @@ BACKEND_DIR = PACKAGE_DIR.parent
 PROJECT_DIR = BACKEND_DIR.parent
 DEFAULT_DB_PATH = BACKEND_DIR / "var" / "contratotech.db"
 DEFAULT_MIGRATIONS_DIR = PACKAGE_DIR / "migrations"
+DEFAULT_PG_MIGRATIONS_DIR = PACKAGE_DIR / "migrations_pg"
 DEFAULT_FRONTEND_DIR = PROJECT_DIR / "frontend"
 
 # Parametros provisionales de seguridad (DP-25).
@@ -55,12 +56,28 @@ def _env_flag(name: str) -> bool | None:
     raise ValueError(f"Valor no valido para {name}: use 1/0, true/false.")
 
 
+def _validate_database_url(raw: str | None) -> str | None:
+    if raw is None or raw.strip() == "":
+        return None
+    cleaned = raw.strip()
+    lower = cleaned.lower()
+    if not (lower.startswith("postgresql://") or lower.startswith("postgres://")):
+        raise ValueError(
+            "CONTRATOTECH_DATABASE_URL debe usar el esquema postgresql:// o postgres://."
+        )
+    return cleaned
+
+
 @dataclass(frozen=True)
 class Settings:
     """Parametros de ejecucion del servicio."""
 
     db_path: Path = DEFAULT_DB_PATH
     migrations_dir: Path = DEFAULT_MIGRATIONS_DIR
+    pg_migrations_dir: Path = DEFAULT_PG_MIGRATIONS_DIR
+    database_url: str | None = field(default=None, repr=False)
+    pg_pool_min: int = 1
+    pg_pool_max: int = 10
     frontend_dir: Path = DEFAULT_FRONTEND_DIR
     host: str = "127.0.0.1"
     port: int = 8080
@@ -75,6 +92,9 @@ class Settings:
     sqlite_timeout: float = SQLITE_TIMEOUT_SECONDS
     #: Origenes adicionales admitidos en el login (proxy inverso, VP-S-01).
     allowed_origins: tuple[str, ...] = ()
+
+    def uses_postgres(self) -> bool:
+        return bool(self.database_url)
 
     def secure_cookie_enabled(self, host: str | None = None) -> bool:
         """Secure activo fuera de localhost, salvo configuracion explicita."""
@@ -95,6 +115,9 @@ class Settings:
 
         db_raw = os.environ.get("CONTRATOTECH_DB_PATH")
         db_path = Path(db_raw).expanduser() if db_raw else cls.db_path
+        database_url = _validate_database_url(
+            os.environ.get("CONTRATOTECH_DATABASE_URL") or os.environ.get("DATABASE_URL")
+        )
 
         frontend_raw = os.environ.get("CONTRATOTECH_FRONTEND_DIR")
         frontend_dir = (
@@ -103,6 +126,7 @@ class Settings:
 
         return cls(
             db_path=db_path,
+            database_url=database_url,
             frontend_dir=frontend_dir,
             host=host,
             port=port,

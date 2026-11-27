@@ -88,6 +88,32 @@ class UserService:
             user, actor_user_id=None, source=source, now=now
         )
 
+    def register_user(
+        self,
+        *,
+        email: object,
+        display_name: object,
+        password: object,
+        role: object = Role.CLIENT,
+    ) -> User:
+        """Autorregistro publico limitado a roles no privilegiados (AC-02/AC-03)."""
+        target_role = Role.CLIENT if role is None else parse_role(role)
+        if target_role not in {Role.CLIENT, Role.DEVELOPER}:
+            raise ForbiddenError(
+                "Solo se permite el registro como cliente o desarrollador."
+            )
+        now = self._now()
+        user = self._prepare_user(
+            email=email,
+            display_name=display_name,
+            password=password,
+            role=target_role,
+            now=now,
+        )
+        return self._persist_new_user(
+            user, actor_user_id=None, source="self_register", now=now
+        )
+
     # -- casos de uso autenticados ------------------------------------------
 
     def create_user(

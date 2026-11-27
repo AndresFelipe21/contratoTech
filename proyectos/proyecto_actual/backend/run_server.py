@@ -7,6 +7,7 @@ Uso:
 
 La contrasena se toma de la variable CONTRATOTECH_BOOTSTRAP_PASSWORD o se
 solicita por consola (nunca por argumento de linea de comandos).
+Para conectar con Supabase / PostgreSQL defina CONTRATOTECH_DATABASE_URL (o DATABASE_URL).
 """
 
 from __future__ import annotations
@@ -91,51 +92,57 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No se pudo inicializar la aplicacion: {exc}", file=sys.stderr)
         return 1
 
-    if args.migrate:
-        versions = application.database.applied_versions()
-        print(f"Migraciones aplicadas: {', '.join(versions) if versions else 'ninguna'}")
-        return 0
+    LOGGER.info("Motor de base de datos activo: %s", application.database.engine)
 
-    if args.create_user:
-        if not args.email or not args.name:
-            parser.error("--create-user requiere --email y --name.")
-        try:
-            role = parse_role(args.role)
-            password = validate_password(read_password())
-            user = application.users.bootstrap_user(
-                email=args.email,
-                display_name=args.name,
-                password=password,
-                role=role,
-                source="cli",
+    try:
+        if args.migrate:
+            versions = application.database.applied_versions()
+            print(f"Migraciones aplicadas: {', '.join(versions) if versions else 'ninguna'}")
+            return 0
+
+        if args.create_user:
+            if not args.email or not args.name:
+                parser.error("--create-user requiere --email y --name.")
+            try:
+                role = parse_role(args.role)
+                password = validate_password(read_password())
+                user = application.users.bootstrap_user(
+                    email=args.email,
+                    display_name=args.name,
+                    password=password,
+                    role=role,
+                    source="cli",
+                )
+            except DomainError as exc:
+                print(f"No se creo el usuario: {exc.message}", file=sys.stderr)
+                return 1
+            except RuntimeError as exc:
+                print(str(exc), file=sys.stderr)
+                return 1
+            print(f"Usuario creado: {user.id} ({user.email}, {user.role.value})")
+            return 0
+
+        if not settings.secure_cookie_enabled():
+            LOGGER.warning(
+                "Cookies sin flag Secure (entorno local). Use TLS en proxy inverso fuera de localhost."
             )
-        except DomainError as exc:
-            print(f"No se creo el usuario: {exc.message}", file=sys.stderr)
-            return 1
-        except RuntimeError as exc:
-            print(str(exc), file=sys.stderr)
-            return 1
-        print(f"Usuario creado: {user.id} ({user.email}, {user.role.value})")
+        frontend_dir: Path | None = settings.frontend_dir
+        if frontend_dir is not None and not frontend_dir.is_dir():
+            LOGGER.warning(
+                "No se encontro el frontend en %s; solo se sirve la API.", frontend_dir
+            )
+            frontend_dir = None
+        serve(
+            application.api,
+            settings.host,
+            settings.port,
+            max_request_bytes=settings.max_request_bytes,
+            static_dir=frontend_dir,
+        )
         return 0
-
-    if not settings.secure_cookie_enabled():
-        LOGGER.warning(
-            "Cookies sin flag Secure (entorno local). Use TLS en proxy inverso fuera de localhost."
-        )
-    frontend_dir: Path | None = settings.frontend_dir
-    if frontend_dir is not None and not frontend_dir.is_dir():
-        LOGGER.warning(
-            "No se encontro el frontend en %s; solo se sirve la API.", frontend_dir
-        )
-        frontend_dir = None
-    serve(
-        application.api,
-        settings.host,
-        settings.port,
-        max_request_bytes=settings.max_request_bytes,
-        static_dir=frontend_dir,
-    )
-    return 0
+    finally:
+        if hasattr(application.database, "close"):
+            application.database.close()
 
 
 if __name__ == "__main__":

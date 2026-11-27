@@ -197,5 +197,52 @@ class MeEndpointTest(AppTestCase):
         self.assert_error(response, 401, "unauthenticated")
 
 
+class RegisterTest(AppTestCase):
+    def test_registro_cliente_inicia_sesion(self) -> None:
+        response = self.request(
+            "POST",
+            "/api/v1/auth/register",
+            body={
+                "email": "nuevo.cliente@local.test",
+                "display_name": "Nuevo Cliente",
+                "password": "ClaveSegura12345!",
+                "role": "AC-02",
+            },
+        )
+        self.assertEqual(response.status, 201)
+        payload = response.json()
+        self.assertEqual(payload["user"]["email"], "nuevo.cliente@local.test")
+        self.assertEqual(payload["user"]["role"], "AC-02")
+        self.assertTrue(payload["csrf_token"])
+        self.assertIn("Set-Cookie", response.headers)
+
+    def test_registro_rechaza_rol_privilegiado(self) -> None:
+        for role in ("AC-01", "AC-04"):
+            response = self.request(
+                "POST",
+                "/api/v1/auth/register",
+                body={
+                    "email": f"intento.{role.lower()}@local.test",
+                    "display_name": "Intento Privilegiado",
+                    "password": "ClaveSegura12345!",
+                    "role": role,
+                },
+            )
+            self.assert_error(response, 403, "forbidden")
+
+    def test_registro_correo_duplicado_409(self) -> None:
+        response = self.request(
+            "POST",
+            "/api/v1/auth/register",
+            body={
+                "email": ADMIN_EMAIL,
+                "display_name": "Duplicado",
+                "password": "ClaveSegura12345!",
+                "role": "AC-03",
+            },
+        )
+        self.assert_error(response, 409, "conflict")
+
+
 if __name__ == "__main__":
     unittest.main()

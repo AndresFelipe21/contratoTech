@@ -21,6 +21,7 @@ from contrato_tech.domain.identity import (
     from_iso,
     to_iso,
 )
+from contrato_tech.infrastructure.db import INTEGRITY_ERRORS, acquire_advisory_lock
 
 GENESIS_HASH = "0" * 64
 
@@ -107,7 +108,7 @@ class UserRepository:
                     to_iso(user.updated_at),
                 ),
             )
-        except sqlite3.IntegrityError as exc:
+        except INTEGRITY_ERRORS as exc:
             raise ConflictError("Ya existe un usuario con ese correo electronico.") from exc
 
     def get_by_id(self, connection: sqlite3.Connection, user_id: str) -> User | None:
@@ -118,7 +119,7 @@ class UserRepository:
 
     def get_by_email(self, connection: sqlite3.Connection, email: str) -> User | None:
         row = connection.execute(
-            "SELECT * FROM users WHERE email = ?", (email,)
+            "SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (email,)
         ).fetchone()
         return _user_from_row(row) if row else None
 
@@ -165,6 +166,19 @@ class UserRepository:
         connection.execute(
             "UPDATE users SET role = ?, status = ?, updated_at = ? WHERE id = ?",
             (role.value, status.value, to_iso(updated_at), user_id),
+        )
+
+    def update_display_name(
+        self,
+        connection: sqlite3.Connection,
+        user_id: str,
+        *,
+        display_name: str,
+        updated_at,
+    ) -> None:
+        connection.execute(
+            "UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?",
+            (display_name, to_iso(updated_at), user_id),
         )
 
     def count_active_admins(
@@ -265,6 +279,7 @@ class AuditRepository:
             ensure_ascii=False,
         )
         occurred = to_iso(occurred_at)
+        acquire_advisory_lock(connection, "audit_log_chain")
         row = connection.execute(
             "SELECT entry_hash FROM audit_log ORDER BY id DESC LIMIT 1"
         ).fetchone()

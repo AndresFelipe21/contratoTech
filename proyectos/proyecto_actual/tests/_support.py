@@ -117,7 +117,7 @@ class AppTestCase(unittest.TestCase):
                 {name.lower(): value for name, value in headers.items()}
             )
         if csrf == "auto":
-            if auth is not None and method.upper() in {"POST", "PATCH"}:
+            if auth is not None and method.upper() in {"POST", "PATCH", "PUT", "DELETE"}:
                 request_headers["x-csrf-token"] = auth.csrf_token
         elif csrf:
             request_headers["x-csrf-token"] = str(csrf)

@@ -101,3 +101,47 @@ export function replace(node, ...children) {
 export function byId(id) {
   return document.getElementById(id);
 }
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * Crea un SVG inline de forma segura sin `innerHTML`.
+ * @param {string} viewBox
+ * @param {Array<{tag: string, attrs: Object}>} shapes
+ * @param {Object} options
+ */
+export function svg(viewBox, shapes = [], options = {}) {
+  const node = document.createElementNS(SVG_NS, "svg");
+  node.setAttribute("viewBox", viewBox);
+  node.setAttribute("fill", options.fill || "none");
+  node.setAttribute("aria-hidden", options.ariaHidden !== false ? "true" : "false");
+  if (options.class) {
+    node.setAttribute("class", options.class);
+  }
+  if (options.width) {
+    node.setAttribute("width", String(options.width));
+  }
+  if (options.height) {
+    node.setAttribute("height", String(options.height));
+  }
+  if (options.stroke) {
+    node.setAttribute("stroke", options.stroke);
+  }
+  if (options.strokeWidth) {
+    node.setAttribute("stroke-width", String(options.strokeWidth));
+  }
+  if (options.strokeLinecap) {
+    node.setAttribute("stroke-linecap", options.strokeLinecap);
+  }
+  if (options.strokeLinejoin) {
+    node.setAttribute("stroke-linejoin", options.strokeLinejoin);
+  }
+  for (const shape of shapes) {
+    const child = document.createElementNS(SVG_NS, shape.tag);
+    for (const [k, v] of Object.entries(shape.attrs || {})) {
+      child.setAttribute(k, String(v));
+    }
+    node.appendChild(child);
+  }
+  return node;
+}

@@ -65,3 +65,16 @@
 
 Verificación de la adenda: 107 pruebas OK, incluidas `test_desarrollador_crea_contrato`
 y `test_conflicto_de_activacion_concurrente`.
+
+## 6. Adenda — 25 de noviembre de 2026
+
+| ID | Decisión | Motivo | Consecuencia | Estado |
+|---|---|---|---|---|
+| DM2-16 | Cláusulas y condiciones estructuradas dentro de `content.clauses` de cada versión: `key` opcional, `type` (`clause`/`condition`), `title`, `text`, `required`; el orden es la posición en la lista | El alcance aprobado pide cláusulas por versión sin biblioteca legal nueva; reutilizar `content_json` evita migración y conserva la inmutabilidad | El backend valida y normaliza la lista; los contenidos heredados con solo `sections` siguen siendo válidos y el frontend los convierte al crear una nueva versión | Provisional |
+| DM2-17 | `detect_abusive_clause_warnings` analiza `clauses` además de `sections` | La detección legal del módulo 4 no debía quedar ciega ante el nuevo formato | Las advertencias usan `key` o, en su defecto, `title` como referencia | Provisional |
+| DM2-18 | Corrección de `legal_service`: `ContractRepository.get` y `member_role` en lugar de métodos inexistentes | `GET /contracts/{id}/legal-check` y la firma electrónica respondían 500 por `get_by_id`/`member_role` ausentes | Se añade `member_role` al repositorio y se corrigen las cuatro llamadas | Provisional (corrige defecto detectado al probar cláusulas) |
+
+Verificación de la adenda: `tests/test_clauses.py` 7/7 OK; suite completa 136/142
+con 6 fallos ajenos (helpers ausentes en pruebas del módulo 4 y aserción de
+borrado anterior a la migración 004). Verificación manual en navegador sobre base
+temporal: alta, renderizado, nueva versión y conservación de la versión anterior.

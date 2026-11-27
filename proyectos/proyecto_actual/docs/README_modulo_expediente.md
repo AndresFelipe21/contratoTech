@@ -12,13 +12,16 @@
 - Versiones **append-only**: nunca se editan ni se borran (triggers SQL).
 - Activación de versión con eventos `activated`/`superseded`; solo una vigente.
 - Consulta paginada de contratos accesibles, con aislamiento por membresía.
-- Cierre por estado (`closed`); no existe borrado de contratos.
-- Auditoría de alta, cambio de metadatos, nueva versión y activación; toda
+- Cierre por estado (`closed`); eliminación permitida únicamente en estado `draft` sin entregables (`DELETE /contracts/{id}`).
+- Catálogo base de cláusulas y condiciones (`GET /contracts/clauses`).
+- Cláusulas y condiciones estructuradas dentro de cada versión (`content.clauses`):
+  tipo (`clause`/`condition`), título, texto, obligatoria y orden por posición.
+  Los contenidos heredados basados solo en `sections` siguen siendo válidos.
+- Auditoría de alta, cambio de metadatos, eliminación de borrador, nueva versión y activación; toda
   denegación por objeto se registra como `access_denied`.
 
-Fuera de alcance en esta entrega: plantillas y catálogo de secciones
-obligatorias (RP-04), edición de partes tras el alta, firma simple (DP-19),
-exportación, comparación de versiones y gestión de membresías por endpoint.
+Fuera de alcance en esta entrega: edición de partes tras el alta, firma simple (DP-19),
+comparación de versiones y gestión de membresías por endpoint.
 
 ## 2. Estructura
 
@@ -29,6 +32,7 @@ backend/contrato_tech/
   infrastructure/contract_repositories.py# SQLite del expediente
   migrations/002_contracts.sql           # solo avance
 tests/test_contracts.py                  # pruebas del módulo
+tests/test_clauses.py                    # cláusulas y condiciones estructuradas
 tests/test_hardening.py                  # VP-S-01, VP-S-04, VP-A-01
 ```
 
@@ -63,6 +67,12 @@ versión ya creada. SQLite opera en `journal_mode=WAL` desde el módulo 1.
 4. Un contrato `closed` rechaza cambios, versiones y activaciones (409).
 5. `PATCH` solo admite `title` y `status`; `active` solo se alcanza activando
    una versión y no se vuelve a `draft` con una versión activa.
+6. Si `content.clauses` está presente, se valida y normaliza: máximo 100
+   elementos; `type` ∈ {`clause`, `condition`}; título 3–200 caracteres; texto
+   1–5 000 caracteres con saltos de línea; `required` booleano; `key` opcional
+   (minúsculas, dígitos o `_`, sin duplicados). El orden contractual es la
+   posición en la lista. Un contenido con solo `sections` conserva el
+   comportamiento anterior.
 
 ## 5. Permisos (por rol y por membresía)
 
@@ -83,21 +93,30 @@ AC-01 no requiere membresía. Denegar siempre responde 403 y deja entrada
 | Método | Ruta | Acceso |
 |---|---|---|
 | POST | `/contracts` | AC-01, AC-02, AC-03 + CSRF |
+| GET | `/contracts/clauses` | Autenticado |
 | GET | `/contracts?limit&offset` | Autenticado (filtra por membresía) |
 | GET | `/contracts/{id}` | Miembro o AC-01 |
 | PATCH | `/contracts/{id}` | AC-01 o AC-02 miembro + CSRF |
+| DELETE | `/contracts/{id}` | AC-01 o AC-02 miembro + CSRF (solo `draft` sin entregables) |
 | POST | `/contracts/{id}/versions` | AC-01, AC-02, AC-03 miembro + CSRF |
 | GET | `/contracts/{id}/versions` | Miembro o AC-01 |
 | GET | `/contracts/{id}/versions/{n}` | Miembro o AC-01 |
 | POST | `/contracts/{id}/versions/{n}/activate` | AC-01 o AC-02 miembro + CSRF |
 
-Cuerpo de alta:
+Cuerpo de alta (cláusulas estructuradas):
 
 ```json
 {
   "title": "Contrato de desarrollo",
   "scope_summary": "Desarrollo y entrega de una aplicación web.",
-  "content": {"sections": [{"key": "objeto", "text": "..."}]},
+  "content": {
+    "clauses": [
+      {"key": "objeto", "type": "clause", "title": "Objeto del contrato",
+       "text": "Desarrollo de una aplicación web a medida.", "required": true},
+      {"type": "condition", "title": "Pago contra aceptación",
+       "text": "Sin anticipo; pago contra aceptación.", "required": false}
+    ]
+  },
   "parties": [
     {"party_type": "client", "legal_name": "Cliente S.A.S.", "tax_id": "900123456-7",
      "representative": "Ana Cliente", "email": "ana@cliente.test"},
@@ -107,6 +126,10 @@ Cuerpo de alta:
   "members": [{"user_id": "<id>", "member_role": "developer"}]
 }
 ```
+
+Los clientes anteriores pueden seguir enviando
+`"content": {"sections": [{"key": "objeto", "text": "..."}]}`; ambas formas
+conviven y las versiones existentes no se alteran.
 
 Respuestas: `201 {"contract": {...}}` con `Location`; listados
 `{"contracts": [...], "count", "total"}` y `{"versions": [...], "count"}`;
@@ -129,13 +152,17 @@ python -m unittest discover -s proyectos/proyecto_actual/tests -v
 correlativo anual, aislamiento entre clientes, lectura total de AC-01,
 inmutabilidad por triggers, activación con `superseded`, copia de contenido con
 motivo obligatorio, cierre, permisos por rol/membresía, auditoría y CSRF.
+`tests/test_clauses.py` cubre estructura, orden por posición, validaciones,
+compatibilidad con `sections`, nueva versión y detección de cláusulas abusivas
+en contenido estructurado.
 
 ## 8. Limitaciones y pendientes
 
 - Las partes solo se registran en el alta; no hay endpoint para editarlas.
 - Las membresías solo se fijan al crear el contrato.
-- Sin plantillas, secciones obligatorias ni validación de completitud (RP-04);
-  RN-02 no es verificable todavía.
+- Sin plantillas contractuales completas ni validación de que estén todas las
+  cláusulas obligatorias del catálogo (RP-04); RN-02 no es verificable todavía.
+  El catálogo solo precarga las cláusulas obligatorias en la interfaz.
 - Sin firma simple (DP-19), exportación ni comparación de versiones.
 - La denegación por falta de membresía responde 403 y revela la existencia del
   contrato; se eligió así para poder auditarla.

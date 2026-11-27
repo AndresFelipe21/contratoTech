@@ -59,7 +59,7 @@ class UserCreationTest(AppTestCase):
             {"email": "sin-arroba"},
             {"email": ""},
             {"display_name": " "},
-            {"password": "corta-12345"},
+            {"password": "12345"},
             {"role": "AC-99"},
             {"role": None},
         ]

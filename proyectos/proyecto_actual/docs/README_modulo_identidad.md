@@ -8,7 +8,8 @@
 ## 1. Alcance implementado
 
 - Usuarios con rol AC-01 a AC-04 y estado `active`/`disabled`.
-- Login, logout y consulta de sesión actual.
+- Login, registro público (`AC-02`/`AC-03`), logout y consulta de sesión actual.
+- Contraseña mínima de 6 caracteres (hash PBKDF2-HMAC-SHA256).
 - Sesiones con token opaco de 32 bytes (solo se guarda su SHA-256), 30 min de
   inactividad y 8 h absolutas.
 - Bloqueo de 15 min tras 5 intentos fallidos, con mensajes genéricos.
@@ -54,7 +55,16 @@ python run_server.py            # http://127.0.0.1:8080
 ```
 
 Variables: `CONTRATOTECH_HOST`, `CONTRATOTECH_PORT`, `CONTRATOTECH_DB_PATH`,
+`CONTRATOTECH_DATABASE_URL` (o `DATABASE_URL` para Supabase/PostgreSQL),
 `CONTRATOTECH_SECURE_COOKIE` (1/0). La contraseña no se acepta por argumento.
+
+Para conectar con Supabase PostgreSQL (conservando la API `/api/v1`), instala las dependencias opcionales y define la cadena de conexión por variable de entorno local:
+
+```powershell
+pip install -r proyectos/proyecto_actual/backend/requirements.txt
+$env:CONTRATOTECH_DATABASE_URL = "postgresql://..."
+python run_server.py
+```
 
 Pruebas (desde la raíz del proyecto):
 
@@ -68,6 +78,7 @@ python -m unittest discover -s proyectos/proyecto_actual/tests -v
 |---|---|---|
 | GET | `/health` | Público |
 | POST | `/auth/login` | Público |
+| POST | `/auth/register` | Público (solo `AC-02`/`AC-03`) |
 | POST | `/auth/logout` | Sesión + CSRF |
 | GET | `/auth/me` | Sesión |
 | POST | `/users` | AC-01 + CSRF |

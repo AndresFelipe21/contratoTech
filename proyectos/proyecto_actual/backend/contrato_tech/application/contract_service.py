@@ -20,6 +20,10 @@ from contrato_tech.domain.contracts import (
     ALREADY_ACTIVE_MESSAGE,
     CLOSED_CONTRACT_CODE,
     CLOSED_CONTRACT_MESSAGE,
+    HAS_DELIVERABLES_CODE,
+    HAS_DELIVERABLES_MESSAGE,
+    NOT_DRAFT_CONTRACT_CODE,
+    NOT_DRAFT_CONTRACT_MESSAGE,
     Contract,
     ContractAuditAction,
     ContractDenialReason,
@@ -279,6 +283,45 @@ class ContractService:
                 },
             )
         return self._detail(contract.id)
+
+    def delete_contract(
+        self, auth: AuthenticatedSession, contract_id: str
+    ) -> None:
+        """Elimina un contrato exclusivamente en estado borrador y sin entregables."""
+        contract, is_member = self._load(auth, contract_id)
+        can_delete = can_update_contract(auth.user, is_member=is_member) or (
+            auth.user.role is Role.DEVELOPER
+            and is_member
+            and contract.created_by == auth.user.id
+        )
+        if not can_delete:
+            self._deny(
+                auth,
+                reason=self._reason(auth, _UPDATE_ROLES),
+                permission="contracts:delete",
+                contract_id=contract.id,
+            )
+        if contract.status is not ContractStatus.DRAFT:
+            raise ConflictError(
+                NOT_DRAFT_CONTRACT_MESSAGE, code=NOT_DRAFT_CONTRACT_CODE
+            )
+        now = self._now()
+        with self._db.transaction() as connection:
+            if self._contracts.has_deliverables(connection, contract.id):
+                raise ConflictError(
+                    HAS_DELIVERABLES_MESSAGE, code=HAS_DELIVERABLES_CODE
+                )
+            self._contracts.delete_draft(connection, contract.id)
+            self._audit.append(
+                connection,
+                occurred_at=now,
+                action=ContractAuditAction.CONTRACT_DELETE.value,
+                result="success",
+                actor_user_id=auth.user.id,
+                object_type="contract",
+                object_id=contract.id,
+                metadata={"code": contract.code, "title": contract.title},
+            )
 
     def create_version(
         self,

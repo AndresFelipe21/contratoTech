@@ -1,14 +1,14 @@
 # Frontend — interfaz local del MVP (v0.1)
 
-| Campo | Valor |
-|---|---|
-| Proyecto | ContratoTech |
-| Documento | README del frontend |
-| Versión | 0.1 |
-| Fecha | 24 de noviembre de 2026 |
-| Estado | **Implementado y verificado de forma provisional.** No sustituye Tester, Seguridad ni Auditoría independientes. |
-| Alcance | Módulos 1 (identidad), 2 (expediente) y 3 (entregables) sobre el backend local aprobado. |
-| Tecnología | HTML, CSS y JavaScript estático, sin framework ni build (TD-09). Cero dependencias externas. |
+| Campo      | Valor                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| Proyecto   | ContratoTech                                                                                                    |
+| Documento  | README del frontend                                                                                             |
+| Versión    | 0.1                                                                                                             |
+| Fecha      | 24 de noviembre de 2026                                                                                         |
+| Estado     | **Implementado y verificado de forma provisional.** No sustituye Tester, Seguridad ni Auditoría independientes. |
+| Alcance    | Módulos 1 (identidad), 2 (expediente) y 3 (entregables) sobre el backend local aprobado.                        |
+| Tecnología | HTML, CSS y JavaScript estático, sin framework ni build (TD-09). Cero dependencias externas.                    |
 
 > Este documento describe la interfaz construida sobre la API real del backend.
 > No define requisitos nuevos ni reglas de negocio: aplica las reglas ya
@@ -16,9 +16,9 @@
 
 ## 1. Alcance implementado
 
-- Inicio y cierre de sesión con correo y contraseña.
-- Listado paginado de contratos y alta de contratos con partes y miembros.
-- Detalle del contrato en pestañas: resumen, versiones y entregables.
+- Inicio, registro público (`AC-02`/`AC-03`) y cierre de sesión con correo y contraseña (mínimo 6 caracteres).
+- Listado paginado de contratos y alta de contratos con cláusulas y condiciones estructuradas, partes y miembros.
+- Detalle del contrato en pestañas: resumen, versiones y entregables, con exportación JSON, vista imprimible/PDF y eliminación de borradores.
 - Edición de metadatos, creación de versiones y activación de la versión vigente.
 - Entregables: alta, edición mientras están pendientes, envío de entrega y
   decisión de aceptación o rechazo.
@@ -41,7 +41,7 @@ proyectos/proyecto_actual/frontend/
   js/dom.js                      # construcción segura de nodos
   js/components.js               # toast, modales, campos, badges, paginación
   js/format.js                   # etiquetas y formatos en español
-  js/forms.js                    # editores de secciones, partes y criterios
+  js/forms.js                    # editores de cláusulas, partes y criterios
   js/permissions.js              # espejo de permisos para ocultar acciones
   js/views/login.js              # inicio de sesión
   js/views/contracts.js          # listado de contratos
@@ -78,15 +78,15 @@ Abrir `http://127.0.0.1:8090/` en el navegador.
 
 ## 4. Integración con la API
 
-| Aspecto | Implementación |
-|---|---|
-| Base | `/api/v1`, mismo origen que la interfaz |
-| Sesión | Cookie `contratotech_session` `HttpOnly` y `SameSite=Strict`; el JavaScript no la lee |
-| CSRF | El token se recibe en el inicio de sesión y en `/auth/me`; se envía en `X-CSRF-Token` en POST y PATCH |
-| Estado local | Solo en memoria (`store.js`); no se usa `localStorage` ni `sessionStorage` |
-| Errores | `ApiError` conserva estado HTTP, código y mensaje del backend |
+| Aspecto         | Implementación                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Base            | `/api/v1`, mismo origen que la interfaz                                                                                         |
+| Sesión          | Cookie `contratotech_session` `HttpOnly` y `SameSite=Strict`; el JavaScript no la lee                                           |
+| CSRF            | El token se recibe en el inicio de sesión y en `/auth/me`; se envía en `X-CSRF-Token` en POST y PATCH                           |
+| Estado local    | Solo en memoria (`store.js`); no se usa `localStorage` ni `sessionStorage`                                                      |
+| Errores         | `ApiError` conserva estado HTTP, código y mensaje del backend                                                                   |
 | Sesión expirada | Un 401 fuera de `/auth/login` emite `contratotech:session-expired`; la aplicación limpia el estado y vuelve al inicio de sesión |
-| Permisos | La interfaz oculta acciones no permitidas; el backend sigue siendo la autoridad y un 403 se muestra como error |
+| Permisos        | La interfaz oculta acciones no permitidas; el backend sigue siendo la autoridad y un 403 se muestra como error                  |
 
 No se añadieron endpoints, campos ni reglas de negocio para el frontend.
 
@@ -100,16 +100,20 @@ credenciales incorrectas y bloqueo por intentos según el backend.
 ### 5.2 Contratos
 
 Listado paginado con código, título, estado, versión vigente y actualización.
-El alta permite título, resumen, secciones, al menos una parte cliente y una
-desarrolladora, y miembros con rol contractual. AC-01 puede elegir miembros de
-la lista de usuarios activos; AC-02 y AC-03 solo crean el contrato y quedan como
-miembros según la regla del backend.
+El alta permite título, resumen, cláusulas y condiciones (tipo, título, texto,
+obligatoria y orden por posición), al menos una parte cliente y una
+desarrolladora, y miembros con rol contractual. El catálogo
+`GET /contracts/clauses` precarga las cláusulas obligatorias. AC-01 puede elegir
+miembros de la lista de usuarios activos; AC-02 y AC-03 solo crean el contrato y
+quedan como miembros según la regla del backend.
 
 ### 5.3 Detalle del contrato
 
-- **Resumen:** partes, miembros, metadatos y contenido por secciones.
-- **Versiones:** historial inmutable, detalle de cada versión y activación con
-  confirmación. La versión activa se marca como vigente.
+- **Resumen:** partes, miembros y metadatos.
+- **Versiones:** historial inmutable, detalle de cada versión con sus cláusulas
+  (tipo, orden, obligatoriedad y texto) y activación con confirmación. La versión
+  activa se marca como vigente. Las versiones heredadas con `sections` se siguen
+  mostrando y se convierten a cláusulas al crear una nueva versión.
 - **Entregables:** alta ligada a una versión existente, criterios de aceptación,
   fecha límite opcional, edición solo en estado pendiente, envío con nota de
   evidencia y decisión de aceptación o rechazo.
@@ -125,17 +129,17 @@ cambios válidos.
 
 ## 6. Permisos de interfaz
 
-| Acción | AC-01 | AC-02 | AC-03 | AC-04 |
-|---|---|---|---|---|
-| Ver contratos propios o todos (AC-01) | Sí | Miembro | Miembro | Miembro |
-| Crear contrato | Sí | Sí | Sí | No |
-| Editar metadatos | Sí | Miembro | No | No |
-| Crear versión | Sí | Miembro | Miembro | No |
-| Activar versión | Sí | Miembro | No | No |
-| Crear o editar entregable | Sí | Miembro | Miembro | No |
-| Enviar entrega | Miembro | No | Miembro | No |
-| Decidir entrega | No | Miembro y no autor | No | No |
-| Gestionar usuarios | Sí | No | No | No |
+| Acción                                | AC-01   | AC-02              | AC-03   | AC-04   |
+| ------------------------------------- | ------- | ------------------ | ------- | ------- |
+| Ver contratos propios o todos (AC-01) | Sí      | Miembro            | Miembro | Miembro |
+| Crear contrato                        | Sí      | Sí                 | Sí      | No      |
+| Editar metadatos                      | Sí      | Miembro            | No      | No      |
+| Crear versión                         | Sí      | Miembro            | Miembro | No      |
+| Activar versión                       | Sí      | Miembro            | No      | No      |
+| Crear o editar entregable             | Sí      | Miembro            | Miembro | No      |
+| Enviar entrega                        | Miembro | No                 | Miembro | No      |
+| Decidir entrega                       | No      | Miembro y no autor | No      | No      |
+| Gestionar usuarios                    | Sí      | No                 | No      | No      |
 
 La tabla refleja `js/permissions.js`. Cualquier discrepancia se resuelve en el
 backend; la interfaz solo evita ofrecer acciones que serían denegadas.
@@ -177,27 +181,35 @@ backend; la interfaz solo evita ofrecer acciones que serían denegadas.
 
 ## 10. Trazabilidad
 
-| Requisito o flujo | Vista o módulo |
-|---|---|
-| RF-01 (autenticación y sesión) | `login.js`, `app.js`, `api.js` |
-| RF-02 (roles, permisos y membresías) | `permissions.js`, `users.js`, `app.js` |
-| RF-03 (alta de contrato) | `contracts.js`, `contract_create.js` |
-| RF-04 (partes y representantes) | `contract_create.js`, `forms.js` |
-| RF-05 (versionado e historial) | `contract_detail.js` |
+| Requisito o flujo                      | Vista o módulo                                            |
+| -------------------------------------- | --------------------------------------------------------- |
+| RF-01 (autenticación y sesión)         | `login.js`, `app.js`, `api.js`                            |
+| RF-02 (roles, permisos y membresías)   | `permissions.js`, `users.js`, `app.js`                    |
+| RF-03 (alta de contrato)               | `contracts.js`, `contract_create.js`, `forms.js`          |
+| RF-04 (partes y representantes)        | `contract_create.js`, `forms.js`                          |
+| RF-05 (versionado e historial)         | `contract_detail.js`                                      |
 | RF-06, RF-07 (entregables y criterios) | `deliverable_view.js`, `deliverable_forms.js`, `forms.js` |
-| RF-13 (registro de entregas) | `deliverable_forms.js` (envío) |
-| RF-14 (aceptación y rechazo) | `deliverable_view.js`, `deliverable_forms.js` |
-| DP-04 (separación ejecución/decisión) | `permissions.js`, `deliverable_view.js` |
-| DP-07 (sin aceptación por silencio) | `deliverable_view.js` (solo muestra `overdue`) |
-| TD-09 (frontend estático) | Toda la carpeta `frontend/` |
+| RF-13 (registro de entregas)           | `deliverable_forms.js` (envío)                            |
+| RF-14 (aceptación y rechazo)           | `deliverable_view.js`, `deliverable_forms.js`             |
+| DP-04 (separación ejecución/decisión)  | `permissions.js`, `deliverable_view.js`                   |
+| DP-07 (sin aceptación por silencio)    | `deliverable_view.js` (solo muestra `overdue`)            |
+| TD-09 (frontend estático)              | Toda la carpeta `frontend/`                               |
 
 ## 11. Verificación
 
-- Suite del backend: **115 pruebas, 115 OK** (`python -m unittest discover -s
-  proyectos/proyecto_actual/tests -v`), incluidas 8 pruebas de servicio estático.
+- Pruebas de cláusulas: **7 pruebas, 7 OK** (`test_clauses.py`).
+- Suite completa ejecutada el 25/11/2026: **142 pruebas, 136 OK y 6 fallos
+  ajenos a este cambio**: cinco por helpers ausentes en pruebas del módulo 4 y
+  una aserción de borrado anterior a la migración 004. Quedan pendientes de
+  corrección en el módulo 4.
 - Verificación funcional manual en navegador sobre base temporal: inicio de
   sesión, alta de contrato con miembros, versión y activación, alta de
   entregable, envío, rechazo, reenvío, aceptación, permisos por rol, acceso
   directo a usuarios por un no administrador y expiración de sesión.
-- Detalle y evidencia: `resultados/informes/verificacion_frontend_v0.1.md`.
+- Verificación de cláusulas en navegador: alta con siete cláusulas precargadas,
+  cambio de una a condición, texto con salto de línea, creación de versión 2 con
+  el editor precargado y renderizado ordenado con obligatoriedad en ambas
+  versiones.
+- Detalle y evidencia: `resultados/informes/verificacion_frontend_v0.1.md` y
+  `resultados/informes/verificacion_clausulas_v0.1.md`.
 - Decisiones: `resultados/arquitectura/decisiones_tecnicas_frontend_v0.1.md`.

@@ -1,0 +1,21 @@
+# Matriz de Cumplimiento Legal — ContratoTech
+
+Trazabilidad entre la **Matriz Maestra — Contexto Legal** (42 referencias / 10 temas) y la implementación de **ContratoTech**.
+
+## 1. Resumen de aplicabilidad e implementación
+
+| Tema | Normas clave de la matriz | Aplicabilidad a ContratoTech | Implementación en el proyecto |
+|---|---|---|---|
+| **Datos personales** | Const. Art. 15; Ley 1581/2012 (Arts. 2, 4, 5, 9, 10, 17, 18, 23, 25, 26); Decreto 1377/2013 Art. 25; Decreto 886/2014; Circular SIC 002/2024 | **Aplica directamente** | Consentimiento expreso en registro (`privacy_accepted` -> `user_consents`); Política de Privacidad en `GET /api/v1/legal/notices`; derechos de rectificación (`PATCH /api/v1/auth/me`) y acceso/exportación (`GET /api/v1/auth/me/export`); cláusula `proteccion_datos` en `CLAUSE_CATALOG`; hash PBKDF2-HMAC-SHA256, tokens SHA-256, RBAC y bitácora append-only. |
+| **IA, imagen, voz y biometría** | Circular Externa 002/2024 SIC; Const. Arts. 15-16; Ley 1581/2012 Art. 5 | **Aplica como lineamiento y cláusula** | Política explícita en `LEGAL_NOTICES.privacy_policy.ai_and_sensitive_data` y cláusula `proteccion_datos` prohibiendo uso de datos personales, imagen, voz o biometría para IA sin autorización previa, expresa e informada. |
+| **Firma y evidencia digital** | Ley 527/1999 (Arts. 5, 7, 8, 10, 28); Decreto 2364/2012; Decreto 333/2014 | **Aplica directamente** | `content_sha256` en versiones (`domain/legal.py`); firma electrónica con evidencia (`POST /api/v1/contracts/{id}/versions/{n}/sign` y tabla append-only `contract_signatures` con `document_hash`, `evidence_hash`, IP, User-Agent y marca de tiempo UTC); verificación de cadena de bitácora (`GET /api/v1/audit/verify`). |
+| **Consumidor y comercio electrónico** | Const. Art. 78; Ley 1480/2011 (Arts. 6-8, 29-30, 42-43, 47, 49-51, 53, 59, 61); Ley 2439/2024 (Arts. 3, 4, 6); Decreto 587/2016 / Decreto 1074/2015 | **Aplica directamente** (canal PQRS, deber de información, cláusulas, garantías) | Canal PQRS con radicado consecutivo `PQRS-AAAA-NNNN` (`POST /api/v1/pqrs`, `GET/PATCH /api/v1/pqrs/{id}`) para garantía, retracto, reversión de pago y habeas data; detector de cláusulas potencialmente abusivas (`GET /api/v1/contracts/{id}/legal-check`); cláusula `garantias` con referencia a Ley 1480 Arts. 6-8; avisos en `LEGAL_NOTICES.ecommerce_and_consumer`. |
+| **Publicidad** | Ley 1480/2011 Arts. 29-30 | **Aplica directamente** | Textos de interfaz y avisos legales veraces, sin afirmaciones engañosas ni promesas sin sustento. |
+| **Propiedad intelectual** | Ley 23/1982; Decisión Andina 351/1993; Ley 44/1993; Ley 1915/2018; Decisión Andina 486/2000; C.P. Arts. 271, 272, 306 | **Aplica directamente** | Cláusula `propiedad_intelectual` actualizada (derechos morales irrenunciables vs patrimoniales, licencias de terceros, marcas Decisión 486, aporte humano en IA Ley 1915); alerta en `detect_abusive_clause_warnings` si se intenta ceder derechos morales. |
+| **Delitos informáticos y seguridad** | Ley 1273/2009; C.P. Arts. 269A, 269C, 269F, 269G, 269H, 269I | **Aplica como control preventivo** | Sesiones opacas `HttpOnly` + `SameSite=Strict`, CSRF, validación `Origin`/`Referer`, bloqueo tras 5 intentos, RLS en PostgreSQL, triggers append-only y verificación de cadena de hashes en `/api/v1/audit/verify`. |
+| **Fintech, crédito, billeteras y crowdfunding** | Const. Arts. 334-335; Ley 1328/2009; Ley 1735/2014 (SEDPE); Decreto 1491/2015; Decreto 1357/2018; Ley 1480 Art. 45 par. 3 + Ley 2439 Art. 7; Circulares SFC; C.P. Arts. 316, 316A | **No aplica como actividad regulada (deslinde explícito)** | ContratoTech no capta, custodia ni intermedia recursos del público ni otorga créditos. Deslinde documentado en `LEGAL_NOTICES.fintech_disclaimer`, cláusula `pagos` y cláusula opcional `cumplimiento_fintech`. |
+| **Habeas data financiero** | Ley 1266/2008; Ley 2157/2021 | **No aplica directamente (deslinde explícito)** | ContratoTech no consulta ni reporta a centrales de riesgo ni realiza scoring crediticio (`LEGAL_NOTICES.fintech_disclaimer`). |
+
+## 2. Verificación automatizada
+
+Las pruebas de cumplimiento normativo se encuentran en `tests/test_legal_compliance.py` junto con las suites de identidad, expediente, entregables, seguridad y PostgreSQL.

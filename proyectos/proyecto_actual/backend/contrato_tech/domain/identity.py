@@ -16,7 +16,7 @@ EMAIL_MAX_LENGTH = 254
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 DISPLAY_NAME_MIN_LENGTH = 2
 DISPLAY_NAME_MAX_LENGTH = 120
-PASSWORD_MIN_LENGTH = 12
+PASSWORD_MIN_LENGTH = 6
 PASSWORD_MAX_LENGTH = 256
 
 # Mensajes publicos: genericos y sin datos del usuario.

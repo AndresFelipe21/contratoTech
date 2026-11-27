@@ -22,6 +22,7 @@ from contrato_tech.domain.contracts import (
     deserialize_content,
 )
 from contrato_tech.domain.identity import ConflictError, from_iso, to_iso
+from contrato_tech.infrastructure.db import INTEGRITY_ERRORS, acquire_advisory_lock
 
 
 def _contract_from_row(row: sqlite3.Row) -> Contract:
@@ -82,7 +83,7 @@ class ContractRepository:
                     to_iso(contract.updated_at),
                 ),
             )
-        except sqlite3.IntegrityError as exc:
+        except INTEGRITY_ERRORS as exc:
             raise ConflictError("Ya existe un contrato con ese codigo.") from exc
 
     def get(self, connection: sqlite3.Connection, contract_id: str) -> Contract | None:
@@ -94,6 +95,7 @@ class ContractRepository:
     def last_code_for_year(
         self, connection: sqlite3.Connection, year: int
     ) -> str | None:
+        acquire_advisory_lock(connection, f"contract_code_{year}")
         row = connection.execute(
             "SELECT code FROM contracts WHERE code LIKE ? ORDER BY code DESC LIMIT 1",
             (f"CT-{year:04d}-%",),
@@ -157,6 +159,41 @@ class ContractRepository:
         connection.execute(
             "UPDATE contracts SET title = ?, status = ?, updated_at = ? WHERE id = ?",
             (title, status.value, to_iso(updated_at), contract_id),
+        )
+
+    def has_deliverables(
+        self, connection: sqlite3.Connection, contract_id: str
+    ) -> bool:
+        row = connection.execute(
+            "SELECT 1 FROM deliverables WHERE contract_id = ? LIMIT 1",
+            (contract_id,),
+        ).fetchone()
+        return row is not None
+
+    def delete_draft(self, connection: sqlite3.Connection, contract_id: str) -> None:
+        connection.execute(
+            "DELETE FROM contract_signatures WHERE contract_id = ?",
+            (contract_id,),
+        )
+        connection.execute(
+            "DELETE FROM contract_version_events WHERE contract_id = ?",
+            (contract_id,),
+        )
+        connection.execute(
+            "DELETE FROM contract_versions WHERE contract_id = ?",
+            (contract_id,),
+        )
+        connection.execute(
+            "DELETE FROM contract_members WHERE contract_id = ?",
+            (contract_id,),
+        )
+        connection.execute(
+            "DELETE FROM contract_parties WHERE contract_id = ?",
+            (contract_id,),
+        )
+        connection.execute(
+            "DELETE FROM contracts WHERE id = ? AND status = 'draft'",
+            (contract_id,),
         )
 
     def set_current_version(
@@ -223,7 +260,7 @@ class ContractRepository:
                     for party_id, party in zip(ids, parties)
                 ],
             )
-        except sqlite3.IntegrityError as exc:
+        except INTEGRITY_ERRORS as exc:
             raise ConflictError(
                 "No se admiten partes duplicadas en el contrato."
             ) from exc
@@ -263,7 +300,7 @@ class ContractRepository:
                     for member in members
                 ],
             )
-        except sqlite3.IntegrityError as exc:
+        except INTEGRITY_ERRORS as exc:
             raise ConflictError(
                 "Alguno de los miembros indicados no existe o esta duplicado."
             ) from exc
@@ -291,6 +328,16 @@ class ContractRepository:
         ).fetchone()
         return row is not None
 
+    def member_role(
+        self, connection: sqlite3.Connection, contract_id: str, user_id: str
+    ) -> MemberRole | None:
+        row = connection.execute(
+            "SELECT member_role FROM contract_members"
+            " WHERE contract_id = ? AND user_id = ?",
+            (contract_id, user_id),
+        ).fetchone()
+        return MemberRole(row["member_role"]) if row else None
+
 
 class ContractVersionRepository:
     def add(self, connection: sqlite3.Connection, version: ContractVersion) -> None:
@@ -317,7 +364,7 @@ class ContractVersionRepository:
                     to_iso(version.created_at),
                 ),
             )
-        except sqlite3.IntegrityError as exc:
+        except INTEGRITY_ERRORS as exc:
             raise ConflictError(
                 "Ya existe esa version para el contrato."
             ) from exc

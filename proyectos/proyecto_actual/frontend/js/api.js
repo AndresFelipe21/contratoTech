@@ -64,7 +64,11 @@ async function request(method, path, { body, query } = {}) {
 
   if (!response.ok) {
     const detail = payload && payload.error ? payload.error : {};
-    if (response.status === 401 && path !== "/auth/login") {
+    if (
+      response.status === 401 &&
+      path !== "/auth/login" &&
+      path !== "/auth/register"
+    ) {
       window.dispatchEvent(new CustomEvent("contratotech:session-expired"));
     }
     throw new ApiError(
@@ -82,8 +86,19 @@ export const api = {
   health: () => request("GET", "/health"),
   login: (email, password) =>
     request("POST", "/auth/login", { body: { email, password } }),
+  register: (data) => request("POST", "/auth/register", { body: data }),
   logout: () => request("POST", "/auth/logout"),
   me: () => request("GET", "/auth/me"),
+  updateProfile: (data) => request("PATCH", "/auth/me", { body: data }),
+  exportMyData: () => request("GET", "/auth/me/export"),
+  legalNotices: () => request("GET", "/legal/notices"),
+  verifyAudit: () => request("GET", "/audit/verify"),
+
+  listPqrs: (query) => request("GET", "/pqrs", { query }),
+  createPqrs: (data) => request("POST", "/pqrs", { body: data }),
+  getPqrs: (ticketId) => request("GET", `/pqrs/${id(ticketId)}`),
+  respondPqrs: (ticketId, data) =>
+    request("PATCH", `/pqrs/${id(ticketId)}`, { body: data }),
 
   listUsers: (query) => request("GET", "/users", { query }),
   createUser: (data) => request("POST", "/users", { body: data }),
@@ -91,11 +106,14 @@ export const api = {
     request("PATCH", `/users/${id(userId)}`, { body: data }),
 
   listContracts: (query) => request("GET", "/contracts", { query }),
+  listClauses: () => request("GET", "/contracts/clauses"),
   createContract: (data) => request("POST", "/contracts", { body: data }),
   getContract: (contractId) =>
     request("GET", `/contracts/${id(contractId)}`),
   updateContract: (contractId, data) =>
     request("PATCH", `/contracts/${id(contractId)}`, { body: data }),
+  deleteContract: (contractId) =>
+    request("DELETE", `/contracts/${id(contractId)}`),
 
   listVersions: (contractId) =>
     request("GET", `/contracts/${id(contractId)}/versions`),
@@ -105,6 +123,14 @@ export const api = {
     request("POST", `/contracts/${id(contractId)}/versions`, { body: data }),
   activateVersion: (contractId, number) =>
     request("POST", `/contracts/${id(contractId)}/versions/${Number(number)}/activate`),
+  legalCheck: (contractId) =>
+    request("GET", `/contracts/${id(contractId)}/legal-check`),
+  listVersionSignatures: (contractId, number) =>
+    request("GET", `/contracts/${id(contractId)}/versions/${Number(number)}/signatures`),
+  signVersion: (contractId, number, data) =>
+    request("POST", `/contracts/${id(contractId)}/versions/${Number(number)}/sign`, {
+      body: data,
+    }),
 
   listDeliverables: (contractId) =>
     request("GET", `/contracts/${id(contractId)}/deliverables`),
@@ -138,6 +164,83 @@ export const api = {
       `/contracts/${id(contractId)}/deliverables/${id(deliverableId)}/submissions/${id(
         submissionId
       )}/decision`,
+      { body: data }
+    ),
+
+  getPayments: (contractId) =>
+    request("GET", `/contracts/${id(contractId)}/payments`),
+  savePaymentPlan: (contractId, data) =>
+    request("PUT", `/contracts/${id(contractId)}/payments/plan`, { body: data }),
+  createInstallment: (contractId, data) =>
+    request("POST", `/contracts/${id(contractId)}/payments/installments`, {
+      body: data,
+    }),
+  updateInstallment: (contractId, installmentId, data) =>
+    request(
+      "PATCH",
+      `/contracts/${id(contractId)}/payments/installments/${id(installmentId)}`,
+      { body: data }
+    ),
+  deleteInstallment: (contractId, installmentId) =>
+    request(
+      "DELETE",
+      `/contracts/${id(contractId)}/payments/installments/${id(installmentId)}`
+    ),
+  reportInstallment: (contractId, installmentId, data) =>
+    request(
+      "POST",
+      `/contracts/${id(contractId)}/payments/installments/${id(installmentId)}/report`,
+      { body: data }
+    ),
+  confirmInstallment: (contractId, installmentId, data) =>
+    request(
+      "POST",
+      `/contracts/${id(contractId)}/payments/installments/${id(installmentId)}/confirm`,
+      { body: data }
+    ),
+
+  listWarranties: (contractId) =>
+    request("GET", `/contracts/${id(contractId)}/warranties`),
+  createWarranty: (contractId, data) =>
+    request("POST", `/contracts/${id(contractId)}/warranties`, { body: data }),
+  updateWarranty: (contractId, warrantyId, data) =>
+    request(
+      "PATCH",
+      `/contracts/${id(contractId)}/warranties/${id(warrantyId)}`,
+      { body: data }
+    ),
+  listWarrantyDefects: (contractId, warrantyId) =>
+    request(
+      "GET",
+      `/contracts/${id(contractId)}/warranties/${id(warrantyId)}/defects`
+    ),
+  reportWarrantyDefect: (contractId, warrantyId, data) =>
+    request(
+      "POST",
+      `/contracts/${id(contractId)}/warranties/${id(warrantyId)}/defects`,
+      { body: data }
+    ),
+  listDefectCorrections: (contractId, warrantyId, defectId) =>
+    request(
+      "GET",
+      `/contracts/${id(contractId)}/warranties/${id(warrantyId)}/defects/${id(
+        defectId
+      )}/corrections`
+    ),
+  addDefectCorrection: (contractId, warrantyId, defectId, data) =>
+    request(
+      "POST",
+      `/contracts/${id(contractId)}/warranties/${id(warrantyId)}/defects/${id(
+        defectId
+      )}/corrections`,
+      { body: data }
+    ),
+  verifyDefectCorrection: (contractId, warrantyId, defectId, data) =>
+    request(
+      "POST",
+      `/contracts/${id(contractId)}/warranties/${id(warrantyId)}/defects/${id(
+        defectId
+      )}/verify`,
       { body: data }
     ),
 };

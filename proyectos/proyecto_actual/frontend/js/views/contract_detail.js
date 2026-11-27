@@ -6,8 +6,10 @@ import {
   confirmDialog,
   emptyState,
   field,
+  kpiCard,
   openModal,
   statusBadge,
+  svgIcon,
   toast,
 } from "../components.js";
 import { el } from "../dom.js";
@@ -18,15 +20,44 @@ import {
   memberRoleLabel,
   shortId,
 } from "../format.js";
-import { sectionsEditor, sectionsFromContent } from "../forms.js";
+import { clausesEditor, clausesFromContent, sectionsFromContent } from "../forms.js";
 import {
   canActivateVersion,
   canCreateVersion,
+  canDeleteContract,
   canUpdateContract,
 } from "../permissions.js";
 import { renderDeliverablesPanel } from "./deliverable_view.js";
+import { renderPaymentsPanel } from "./payment_view.js";
+import { renderWarrantiesPanel } from "./warranty_view.js";
 
 function renderContent(content) {
+  const clauses = clausesFromContent(content);
+  if (clauses.length) {
+    return el(
+      "div",
+      { class: "sections" },
+      ...clauses.map((clause, index) =>
+        el(
+          "div",
+          { class: "section-block" },
+          el(
+            "div",
+            { class: "row row--between" },
+            el(
+              "span",
+              { class: "section-block__key" },
+              `${index + 1}. ${clause.type === "condition" ? "Condición" : "Cláusula"}` +
+                (clause.key ? ` · ${clause.key}` : "")
+            ),
+            clause.required ? el("span", { class: "small muted" }, "Obligatoria") : null
+          ),
+          el("strong", {}, clause.title),
+          el("p", { class: "pre-wrap" }, clause.text || "")
+        )
+      )
+    );
+  }
   const sections = sectionsFromContent(content);
   if (sections.length) {
     return el(
@@ -61,6 +92,8 @@ function openVersionModal(version) {
         el("dd", {}, version.scope_summary),
         el("dt", {}, "Motivo del cambio"),
         el("dd", {}, version.change_reason),
+        el("dt", {}, "Integridad SHA-256"),
+        el("dd", { class: "mono small" }, version.content_sha256 || "—"),
         el("dt", {}, "Creada"),
         el("dd", {}, `${formatDateTime(version.created_at)} · ${shortId(version.created_by)}`)
       ),
@@ -68,6 +101,87 @@ function openVersionModal(version) {
       renderContent(version.content)
     ),
     actions: [{ label: "Cerrar", variant: "secondary", onClick: (close) => close() }],
+  });
+}
+
+async function openSignaturesModal(ctx, contract, version) {
+  let payload;
+  try {
+    payload = await api.listVersionSignatures(contract.id, version.version_number);
+  } catch (error) {
+    toast(
+      error instanceof ApiError ? error.message : "No se pudieron cargar las firmas.",
+      "error"
+    );
+    return;
+  }
+  const signatures = payload.signatures || [];
+  const alreadySigned = signatures.some((sig) => sig.user_id === ctx.user.id);
+  const consentInput = el("input", {
+    class: "input",
+    type: "text",
+    value: `Acepto electronicamente el contenido integro de la version v${version.version_number} del contrato ${contract.code}.`,
+    attrs: { minlength: 10, maxlength: 1000 },
+  });
+  const errorBox = el("div");
+
+  const body = el(
+    "div",
+    { class: "stack" },
+    el(
+      "p",
+      { class: "small muted" },
+      "Firma electrónica con evidencia digital (Ley 527 de 1999 y Decreto 2364 de 2012)."
+    ),
+    el("div", { class: "small mono" }, `SHA-256 documento: ${payload.document_hash}`),
+    signatures.length
+      ? el(
+          "div",
+          { class: "stack" },
+          ...signatures.map((sig) =>
+            el(
+              "div",
+              { class: "section-block" },
+              el("strong", {}, `${sig.signer_name} (${sig.signer_role})`),
+              el("div", { class: "small muted" }, `${sig.signer_email} · ${formatDateTime(sig.signed_at)}`),
+              el("div", { class: "small mono" }, `Evidencia: ${sig.evidence_hash}`)
+            )
+          )
+        )
+      : emptyState("Sin firmas registradas", "Ninguna parte ha firmado aún esta versión."),
+    !alreadySigned && contract.status !== "closed"
+      ? field("Declaración de consentimiento", consentInput, { required: true })
+      : null,
+    errorBox
+  );
+
+  const actions = [{ label: "Cerrar", variant: "secondary", onClick: (close) => close() }];
+  if (!alreadySigned && contract.status !== "closed") {
+    actions.push({
+      label: "Firmar electrónicamente",
+      onClick: async () => {
+        errorBox.replaceChildren();
+        try {
+          await api.signVersion(contract.id, version.version_number, {
+            consent_text: consentInput.value.trim(),
+          });
+          toast("Versión firmada electrónicamente.", "success");
+          document.querySelector(".modal__close")?.click();
+          await ctx.rerender();
+        } catch (error) {
+          errorBox.appendChild(
+            alertBox(error instanceof ApiError ? error.message : "No se pudo firmar.")
+          );
+        }
+      },
+    });
+  }
+
+  openModal({
+    title: `Firmas electrónicas · v${version.version_number}`,
+    wide: true,
+    body,
+    actions,
   });
 }
 
@@ -158,7 +272,7 @@ function openCreateVersionModal(ctx, contract, versions) {
     attrs: { rows: "3", maxlength: "5000" },
     text: base ? base.scope_summary : "",
   });
-  const sections = sectionsEditor(sectionsFromContent(base ? base.content : null));
+  const clauses = clausesEditor(clausesFromContent(base ? base.content : null));
   const errorBox = el("div");
   let submitting = false;
 
@@ -179,8 +293,13 @@ function openCreateVersionModal(ctx, contract, versions) {
       }),
       field("Título", title, { required: true }),
       field("Resumen del alcance", scope, { required: true }),
-      el("h3", { class: "card__title" }, "Contenido por secciones"),
-      sections.node,
+      el("h3", { class: "card__title" }, "Cláusulas y condiciones"),
+      el(
+        "p",
+        { class: "field__hint" },
+        "El orden de la lista es el orden contractual. La versión anterior no se modifica."
+      ),
+      clauses.node,
       errorBox
     ),
     actions: [
@@ -202,7 +321,7 @@ function openCreateVersionModal(ctx, contract, versions) {
               change_reason: reason.value.trim(),
               title: title.value.trim(),
               scope_summary: scope.value.trim(),
-              content: { sections: sections.read() },
+              content: { clauses: clauses.read() },
             });
             toast("Versión creada.", "success");
             modal.close();
@@ -429,6 +548,15 @@ function renderVersions(ctx, contract, versions) {
                     },
                     "Ver"
                   ),
+                  el(
+                    "button",
+                    {
+                      class: "btn btn--secondary btn--small",
+                      type: "button",
+                      onClick: () => openSignaturesModal(ctx, contract, version),
+                    },
+                    "Firmas"
+                  ),
                   canActivate
                     ? el(
                         "button",
@@ -461,15 +589,31 @@ export async function renderContractDetail(ctx, contractId) {
   let contract;
   let versions;
   let deliverables;
+  let warranties = [];
+  let paymentData = { plan: null, installments: [], summary: null };
+  let legalCheck = { warnings: [] };
   try {
-    const [contractPayload, versionsPayload, deliverablesPayload] = await Promise.all([
+    const [
+      contractPayload,
+      versionsPayload,
+      deliverablesPayload,
+      warrantiesPayload,
+      paymentsPayload,
+      legalPayload,
+    ] = await Promise.all([
       api.getContract(contractId),
       api.listVersions(contractId),
       api.listDeliverables(contractId),
+      api.listWarranties(contractId).catch(() => ({ warranties: [] })),
+      api.getPayments(contractId).catch(() => ({ plan: null, installments: [], summary: null })),
+      api.legalCheck(contractId).catch(() => ({ warnings: [] })),
     ]);
     contract = contractPayload.contract;
     versions = versionsPayload.versions || [];
     deliverables = deliverablesPayload.deliverables || [];
+    warranties = warrantiesPayload.warranties || [];
+    paymentData = paymentsPayload || { plan: null, installments: [], summary: null };
+    legalCheck = legalPayload || { warnings: [] };
   } catch (error) {
     return el(
       "div",
@@ -482,6 +626,67 @@ export async function renderContractDetail(ctx, contractId) {
   }
 
   const actions = [];
+  actions.push(
+    el(
+      "button",
+      {
+        class: "btn btn--secondary",
+        type: "button",
+        onClick: () => {
+          const exportPayload = {
+            exported_at: new Date().toISOString(),
+            contract,
+            versions,
+            deliverables,
+          };
+          const blob = new Blob(
+            [JSON.stringify(exportPayload, null, 2)],
+            { type: "application/json;charset=utf-8" }
+          );
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `${contract.code || contract.id}.json`;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          URL.revokeObjectURL(url);
+        },
+      },
+      "Exportar JSON"
+    ),
+    el(
+      "button",
+      {
+        class: "btn btn--secondary",
+        type: "button",
+        onClick: async () => {
+          try {
+            const response = await fetch(
+              `/api/v1/contracts/${encodeURIComponent(contract.id)}/pdf`,
+              { credentials: "same-origin", cache: "no-store" }
+            );
+            if (!response.ok) {
+              throw new Error(`Error HTTP ${response.status}`);
+            }
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `${contract.code || contract.id}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+            toast("PDF del contrato descargado.", "success");
+          } catch {
+            toast("No se pudo descargar el PDF del contrato.", "error");
+          }
+        },
+      },
+      "Imprimir / PDF"
+    )
+  );
   if (contract.status !== "closed" && canUpdateContract(ctx.user, contract)) {
     actions.push(
       el(
@@ -492,6 +697,44 @@ export async function renderContractDetail(ctx, contractId) {
           onClick: () => openEditMetadataModal(ctx, contract),
         },
         "Editar metadatos"
+      )
+    );
+  }
+  if (
+    canDeleteContract(ctx.user, contract) &&
+    deliverables.length === 0
+  ) {
+    actions.push(
+      el(
+        "button",
+        {
+          class: "btn btn--danger-outline",
+          type: "button",
+          onClick: async () => {
+            const confirmed = await confirmDialog({
+              title: "Eliminar borrador",
+              message: `Se eliminará definitivamente el borrador ${contract.code}. Esta acción no se puede deshacer.`,
+              confirmLabel: "Eliminar borrador",
+              danger: true,
+            });
+            if (!confirmed) {
+              return;
+            }
+            try {
+              await api.deleteContract(contract.id);
+              toast(`Borrador ${contract.code} eliminado.`, "success");
+              ctx.navigate("#/contracts");
+            } catch (error) {
+              toast(
+                error instanceof ApiError
+                  ? error.message
+                  : "No se pudo eliminar el borrador.",
+                "error"
+              );
+            }
+          },
+        },
+        "Eliminar borrador"
       )
     );
   }
@@ -514,6 +757,8 @@ export async function renderContractDetail(ctx, contractId) {
     { id: "resumen", label: "Resumen" },
     { id: "versiones", label: `Versiones (${versions.length})` },
     { id: "entregables", label: `Entregables (${deliverables.length})` },
+    { id: "pagos", label: `Pagos (${(paymentData.installments || []).length})` },
+    { id: "garantias", label: `Garantías (${warranties.length})` },
   ];
   const tabButtons = tabs.map((tab) =>
     el(
@@ -539,12 +784,68 @@ export async function renderContractDetail(ctx, contractId) {
       panelHost.replaceChildren(renderSummary(contract));
     } else if (id === "versiones") {
       panelHost.replaceChildren(renderVersions(ctx, contract, versions));
+    } else if (id === "pagos") {
+      panelHost.replaceChildren(
+        renderPaymentsPanel(ctx, contract, deliverables, paymentData)
+      );
+    } else if (id === "garantias") {
+      panelHost.replaceChildren(
+        renderWarrantiesPanel(ctx, contract, versions, deliverables, warranties)
+      );
     } else {
       panelHost.replaceChildren(
         renderDeliverablesPanel(ctx, contract, versions, deliverables)
       );
     }
   }
+
+  const acceptedDeliverables = deliverables.filter((d) => d.status === "accepted").length;
+  const deliverablePct = deliverables.length
+    ? (acceptedDeliverables / deliverables.length) * 100
+    : 0;
+  const installments = paymentData.installments || [];
+  const confirmedInstallments = installments.filter((i) => i.status === "confirmed").length;
+  const paymentPct = installments.length
+    ? (confirmedInstallments / installments.length) * 100
+    : 0;
+  const activeWarranties = warranties.filter((w) => w.status === "active" && !w.expired).length;
+
+  const kpiStrip = el(
+    "div",
+    { class: "kpi-grid" },
+    kpiCard({
+      label: "Expediente",
+      value: contract.has_active_version ? `v${contract.current_version_number}` : "Borrador",
+      meta: `${versions.length} versión(es) · ${contractStatusLabel(contract.status)}`,
+      icon: "file",
+    }),
+    kpiCard({
+      label: "Entregables",
+      value: `${acceptedDeliverables} / ${deliverables.length}`,
+      meta: deliverables.length ? `${Math.round(deliverablePct)}% aceptados` : "Sin entregables aún",
+      icon: "check",
+      progress: deliverables.length ? deliverablePct : 0,
+      tone: acceptedDeliverables === deliverables.length && deliverables.length > 0 ? "ok" : "brand",
+    }),
+    kpiCard({
+      label: "Pagos",
+      value: installments.length ? `${confirmedInstallments} / ${installments.length}` : "Sin plan",
+      meta: installments.length
+        ? `${Math.round(paymentPct)}% cuotas confirmadas`
+        : "Sin cuotas programadas",
+      icon: "credit-card",
+      progress: installments.length ? paymentPct : 0,
+      tone: confirmedInstallments === installments.length && installments.length > 0 ? "ok" : "brand",
+    }),
+    kpiCard({
+      label: "Garantías",
+      value: warranties.length ? `${activeWarranties} activa(s)` : "Sin registrar",
+      meta: warranties.length
+        ? `${warranties.length} período(s) registrado(s)`
+        : "Configure cobertura y SLA",
+      icon: "shield",
+    })
+  );
 
   const root = el(
     "div",
@@ -566,28 +867,27 @@ export async function renderContractDetail(ctx, contractId) {
         el(
           "div",
           { class: "meta-list" },
-          el("span", {}, "Código ", el("strong", {}, contract.code)),
+          el("span", {}, "Código ", el("strong", { class: "mono" }, contract.code)),
+          statusBadge(contract.status, contractStatusLabel(contract.status)),
           el(
             "span",
             {},
-            "Estado ",
-            el("strong", {}, contractStatusLabel(contract.status))
-          ),
-          el(
-            "span",
-            {},
-            "Versión ",
-            el(
-              "strong",
-              {},
-              contract.has_active_version ? `v${contract.current_version_number}` : "—"
-            )
-          ),
-          el("span", {}, "Actualizado ", el("strong", {}, formatDate(contract.updated_at)))
+            "Actualizado ",
+            el("strong", {}, formatDate(contract.updated_at))
+          )
         )
       ),
       actions.length ? el("div", { class: "page-head__actions" }, ...actions) : null
     ),
+    kpiStrip,
+    legalCheck.warnings && legalCheck.warnings.length
+      ? alertBox(
+          `Revisión legal (Ley 1480 / Ley 23): ${legalCheck.warnings
+            .map((w) => `[${w.section}] ${w.message} (${w.norm})`)
+            .join(" | ")}`,
+          "warn"
+        )
+      : null,
     el(
       "div",
       { class: "card" },

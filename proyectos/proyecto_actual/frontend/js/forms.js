@@ -1,7 +1,7 @@
 /** Editores compuestos reutilizados por contratos y entregables. */
 
 import { el } from "./dom.js";
-import { field } from "./components.js";
+import { checkbox, field } from "./components.js";
 
 function iconButton(label, onClick, extraClass = "") {
   return el(
@@ -101,6 +101,176 @@ export function sectionsFromContent(content) {
       }));
   }
   return [];
+}
+
+const CLAUSE_TYPE_OPTIONS = [
+  ["clause", "Cláusula"],
+  ["condition", "Condición"],
+];
+
+function legacySectionTitle(key) {
+  const text = String(key ?? "").replace(/_/g, " ").trim();
+  if (!text) {
+    return "Cláusula";
+  }
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Normaliza `content.clauses` y convierte secciones heredadas a cláusulas. */
+export function clausesFromContent(content) {
+  if (content && Array.isArray(content.clauses)) {
+    return content.clauses
+      .filter((clause) => clause && typeof clause === "object")
+      .map((clause) => ({
+        key: clause.key ? String(clause.key) : "",
+        type: clause.type === "condition" ? "condition" : "clause",
+        title: String(clause.title ?? ""),
+        text: String(clause.text ?? ""),
+        required: clause.required === true,
+      }));
+  }
+  return sectionsFromContent(content).map((section) => ({
+    key: section.key,
+    type: "clause",
+    title: legacySectionTitle(section.key),
+    text: section.text,
+    required: false,
+  }));
+}
+
+export function clausesEditor(initialClauses = []) {
+  const list = el("div", { class: "stack" });
+  const rows = [];
+
+  const reorder = (from, to) => {
+    if (to < 0 || to >= rows.length) {
+      return;
+    }
+    const [entry] = rows.splice(from, 1);
+    rows.splice(to, 0, entry);
+    rows.forEach((item) => list.appendChild(item.row));
+  };
+
+  const addRow = (clause = {}) => {
+    const keyInput = el("input", {
+      class: "input",
+      type: "text",
+      value: clause.key || "",
+      placeholder: "objeto",
+      attrs: { maxlength: "80", "aria-label": "Clave de la cláusula" },
+    });
+    const typeInput = el(
+      "select",
+      { class: "select", attrs: { "aria-label": "Tipo de cláusula" } },
+      ...CLAUSE_TYPE_OPTIONS.map(([value, label]) =>
+        el("option", { value, selected: (clause.type || "clause") === value }, label)
+      )
+    );
+    const titleInput = el("input", {
+      class: "input",
+      type: "text",
+      value: clause.title || "",
+      placeholder: "Título de la cláusula",
+      attrs: { maxlength: "200", "aria-label": "Título de la cláusula" },
+    });
+    const textInput = el("textarea", {
+      class: "textarea",
+      value: clause.text || "",
+      placeholder: "Texto de la cláusula…",
+      attrs: { rows: "4", maxlength: "5000", "aria-label": "Texto de la cláusula" },
+    });
+    const requiredInput = el("input", {
+      type: "checkbox",
+      checked: clause.required === true,
+    });
+    const textField = field("Texto", textInput);
+    textField.classList.add("field--full");
+
+    const row = el(
+      "div",
+      { class: "section-block" },
+      el(
+        "div",
+        { class: "row row--between" },
+        el("span", { class: "section-block__key" }, "Cláusula o condición"),
+        el(
+          "div",
+          { class: "row" },
+          iconButton("Subir", () => {
+            const index = rows.indexOf(entry);
+            reorder(index, index - 1);
+          }),
+          iconButton("Bajar", () => {
+            const index = rows.indexOf(entry);
+            reorder(index, index + 1);
+          }),
+          iconButton("Quitar", () => {
+            if (rows.length <= 1) {
+              keyInput.value = "";
+              titleInput.value = "";
+              textInput.value = "";
+              requiredInput.checked = false;
+              return;
+            }
+            const index = rows.indexOf(entry);
+            rows.splice(index, 1);
+            row.remove();
+          })
+        )
+      ),
+      el(
+        "div",
+        { class: "form-grid" },
+        field("Clave (opcional)", keyInput, {
+          hint: "Minúsculas, dígitos o guion bajo. Enlaza con el catálogo.",
+        }),
+        field("Tipo", typeInput, { required: true }),
+        field("Título", titleInput, { required: true }),
+        textField
+      ),
+      checkbox("Obligatoria", requiredInput, {
+        hint: "Marca la cláusula como exigible dentro del contrato.",
+      })
+    );
+    const entry = { row, keyInput, typeInput, titleInput, textInput, requiredInput };
+    rows.push(entry);
+    list.appendChild(row);
+  };
+
+  const initial = Array.isArray(initialClauses) && initialClauses.length
+    ? initialClauses
+    : [{}];
+  initial.forEach((clause) => addRow(clause));
+
+  const node = el(
+    "div",
+    { class: "stack" },
+    list,
+    el(
+      "div",
+      { class: "row" },
+      iconButton("Añadir cláusula o condición", () => addRow())
+    )
+  );
+
+  const read = () =>
+    rows
+      .map(({ keyInput, typeInput, titleInput, textInput, requiredInput }) => {
+        const clause = {
+          type: typeInput.value,
+          title: titleInput.value.trim(),
+          text: textInput.value.trim(),
+          required: requiredInput.checked,
+        };
+        const key = keyInput.value.trim();
+        if (key) {
+          clause.key = key;
+        }
+        return clause;
+      })
+      .filter((clause) => clause.key || clause.title || clause.text);
+
+  return { node, read };
 }
 
 function partyCard(party, onRemove) {

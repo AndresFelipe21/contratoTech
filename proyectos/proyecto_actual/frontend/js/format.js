@@ -31,6 +31,56 @@ export const DECISION_LABELS = {
   rejected: "Rechazado",
 };
 
+export const INSTALLMENT_KIND_LABELS = {
+  advance: "Anticipo",
+  installment: "Cuota",
+};
+
+export const INSTALLMENT_STATUS_LABELS = {
+  pending: "Pendiente",
+  reported: "Por confirmar",
+  confirmed: "Confirmado",
+};
+
+export const PAYMENT_METHOD_LABELS = {
+  transfer: "Transferencia bancaria",
+  pse: "PSE",
+  card: "Tarjeta",
+  cash: "Efectivo",
+  other: "Otro",
+};
+
+export const WARRANTY_STATUS_LABELS = {
+  active: "Activa",
+  suspended: "Suspendida",
+  closed: "Cerrada",
+};
+
+export const DEFECT_SEVERITY_LABELS = {
+  critical: "Crítica",
+  high: "Alta",
+  medium: "Media",
+  low: "Baja",
+};
+
+export const DEFECT_STATUS_LABELS = {
+  open: "Abierto",
+  in_progress: "En atención",
+  fix_submitted: "Corrección enviada",
+  verified: "Verificado",
+  rejected: "Rechazado",
+  closed: "Cerrado",
+};
+
+export const CORRECTION_ACTION_LABELS = {
+  diagnosis: "Diagnóstico",
+  fix_submitted: "Corrección enviada",
+  verification_accepted: "Verificación aprobada",
+  verification_rejected: "Verificación rechazada",
+  defect_rejected: "Defecto rechazado",
+  reopened: "Reabierto",
+};
+
 export function roleLabel(role) {
   return ROLE_LABELS[role] || role || "Sin rol";
 }
@@ -92,4 +142,47 @@ export function shortId(value) {
 
 export function plural(count, singular, pluralForm) {
   return count === 1 ? singular : pluralForm;
+}
+
+export function installmentKindLabel(kind) {
+  return INSTALLMENT_KIND_LABELS[kind] || kind || "—";
+}
+
+export function installmentStatusLabel(status) {
+  return INSTALLMENT_STATUS_LABELS[status] || status || "—";
+}
+
+export function paymentMethodLabel(method) {
+  return PAYMENT_METHOD_LABELS[method] || method || "—";
+}
+
+export function formatMoney(amountOrCents, currency = "COP", { fromCents = false } = {}) {
+  const num = Number(amountOrCents);
+  if (!Number.isFinite(num)) {
+    return "—";
+  }
+  const value = fromCents ? num / 100 : num;
+  const code = currency === "USD" ? "USD" : "COP";
+  return new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: code,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+export function warrantyStatusLabel(status) {
+  return WARRANTY_STATUS_LABELS[status] || status || "—";
+}
+
+export function defectSeverityLabel(severity) {
+  return DEFECT_SEVERITY_LABELS[severity] || severity || "—";
+}
+
+export function defectStatusLabel(status) {
+  return DEFECT_STATUS_LABELS[status] || status || "—";
+}
+
+export function correctionActionLabel(action) {
+  return CORRECTION_ACTION_LABELS[action] || action || "—";
 }

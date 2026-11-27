@@ -42,6 +42,14 @@ export function canUpdateContract(user, contract) {
   return user.role === ROLE.CLIENT && isMember(contract, user.id);
 }
 
+export function canDeleteContract(user, contract) {
+  return (
+    Boolean(contract) &&
+    contract.status === "draft" &&
+    canUpdateContract(user, contract)
+  );
+}
+
 export function canCreateVersion(user, contract) {
   if (!user) {
     return false;
@@ -97,4 +105,50 @@ export function canDecideDeliverable(user, contract, submission) {
     submission.status === "submitted" &&
     submission.submitted_by !== user.id
   );
+}
+
+export function canManagePayments(user, contract) {
+  if (!user) {
+    return false;
+  }
+  if (user.role === ROLE.ADMIN) {
+    return true;
+  }
+  return user.role === ROLE.CLIENT && isMember(contract, user.id);
+}
+
+export function canReportPayment(user, contract) {
+  return canManagePayments(user, contract);
+}
+
+export function canConfirmPayment(user, contract, installment) {
+  if (!user || !installment) {
+    return false;
+  }
+  if (installment.reported_by && installment.reported_by === user.id) {
+    return false;
+  }
+  if (user.role === ROLE.ADMIN) {
+    return true;
+  }
+  return user.role === ROLE.DEVELOPER && isMember(contract, user.id);
+}
+
+export function canManageWarranty(user, contract) {
+  return canCreateDeliverable(user, contract);
+}
+
+export function canReportDefect(user, contract) {
+  return canCreateDeliverable(user, contract);
+}
+
+export function canSubmitCorrection(user, contract) {
+  return canSubmitDeliverable(user, contract);
+}
+
+export function canVerifyCorrection(user, contract) {
+  if (!user) {
+    return false;
+  }
+  return user.role === ROLE.CLIENT && isMember(contract, user.id);
 }

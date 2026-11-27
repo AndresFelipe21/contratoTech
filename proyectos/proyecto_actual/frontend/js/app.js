@@ -1,17 +1,19 @@
 /** Arranque, sesión y enrutador por hash. */
 
 import { api, ApiError } from "./api.js";
-import { alertBox, loading, toast } from "./components.js";
+import { alertBox, avatarInitials, loading, toast } from "./components.js";
 import { byId, el } from "./dom.js";
 import { roleLabel } from "./format.js";
 import { clearSession, isAuthenticated, setSession, state } from "./store.js";
 import { renderContractDetail } from "./views/contract_detail.js";
 import { renderContracts } from "./views/contracts.js";
+import { renderLegal } from "./views/legal.js";
 import { renderLogin } from "./views/login.js";
 import { renderUsers } from "./views/users.js";
 
 const app = byId("app");
 const topbar = byId("topbar");
+const sessionAvatar = byId("session-avatar");
 const sessionName = byId("session-name");
 const sessionRole = byId("session-role");
 const usersNav = byId("nav-users");
@@ -25,6 +27,9 @@ function currentRoute() {
   }
   if (parts[0] === "users") {
     return { name: "users" };
+  }
+  if (parts[0] === "legal") {
+    return { name: "legal" };
   }
   if (parts[0] === "contracts" && parts[1]) {
     return { name: "contract", id: decodeURIComponent(parts[1]) };
@@ -43,15 +48,20 @@ function navigate(hash) {
 function updateShell() {
   const authenticated = isAuthenticated();
   topbar.hidden = !authenticated;
+  document.body.classList.toggle("is-auth", !authenticated);
   if (!authenticated) {
     return;
+  }
+  if (sessionAvatar) {
+    sessionAvatar.textContent = avatarInitials(state.user.display_name);
   }
   sessionName.textContent = state.user.display_name;
   sessionRole.textContent = state.user.role_label || roleLabel(state.user.role);
   usersNav.hidden = state.user.role !== "AC-01";
 
   const route = currentRoute();
-  const active = route.name === "users" ? "users" : "contracts";
+  const active =
+    route.name === "users" ? "users" : route.name === "legal" ? "legal" : "contracts";
   document.querySelectorAll("[data-nav]").forEach((link) => {
     link.classList.toggle("is-active", link.dataset.nav === active);
     if (link.dataset.nav === active) {
@@ -101,6 +111,9 @@ async function render() {
     if (route.name === "users") {
       document.title = "Usuarios · ContratoTech";
       view = await renderUsers(ctx);
+    } else if (route.name === "legal") {
+      document.title = "Centro Legal y PQRS · ContratoTech";
+      view = await renderLegal(ctx);
     } else if (route.name === "contract") {
       document.title = "Contrato · ContratoTech";
       view = await renderContractDetail(ctx, route.id);

@@ -58,10 +58,11 @@ class PasswordHashingTest(unittest.TestCase):
         self.assertFalse(verify_password(PASSWORD, "", "", TEST_ITERATIONS))
 
     def test_politica_de_contrasena(self) -> None:
-        self.assertEqual(PASSWORD_MIN_LENGTH, 12)
+        self.assertEqual(PASSWORD_MIN_LENGTH, 6)
         self.assertEqual(validate_password(PASSWORD), PASSWORD)
+        self.assertEqual(validate_password("123456"), "123456")
         with self.assertRaises(ValidationError):
-            validate_password("corta-12345")  # 11 caracteres
+            validate_password("12345")  # 5 caracteres
         with self.assertRaises(ValidationError):
             validate_password("            ")
         with self.assertRaises(ValidationError):

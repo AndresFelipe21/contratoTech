@@ -450,8 +450,14 @@ class ContractVersionTest(ContractTestCase):
         self.assertEqual(row["current_version_number"], 0)
 
     def test_versiones_son_inmutables(self) -> None:
-        _, _, response = self._client_with_contract()
+        _, auth, response = self._client_with_contract()
         contract_id = response.json()["contract"]["id"]
+        self.assertEqual(
+            self.request(
+                "POST", f"/api/v1/contracts/{contract_id}/versions/1/activate", auth=auth
+            ).status,
+            200,
+        )
         with self.app.database.connect() as connection:
             with self.assertRaises(sqlite3.DatabaseError):
                 connection.execute(
@@ -672,6 +678,48 @@ class ContractCsrfTest(ContractTestCase):
             ),
             401,
             "unauthenticated",
+        )
+
+
+class ContractClausesAndDeleteTest(ContractTestCase):
+    def test_catalogo_clausulas_requiere_sesion(self) -> None:
+        self.assert_error(
+            self.request("GET", "/api/v1/contracts/clauses"), 401, "unauthenticated"
+        )
+        auth = self.login()
+        response = self.request("GET", "/api/v1/contracts/clauses", auth=auth)
+        self.assertEqual(response.status, 200)
+        keys = {item["key"] for item in response.json()["clauses"]}
+        self.assertIn("propiedad_intelectual", keys)
+        self.assertIn("pagos", keys)
+        self.assertIn("garantias", keys)
+
+    def test_eliminar_borrador_y_proteger_activo(self) -> None:
+        auth = self.login()
+        draft = self._create_contract(auth).json()["contract"]
+        contract_id = draft["id"]
+
+        deleted = self.request(
+            "DELETE", f"/api/v1/contracts/{contract_id}", auth=auth
+        )
+        self.assertEqual(deleted.status, 200)
+        self.assertEqual(deleted.json()["status"], "deleted")
+        self.assert_error(
+            self.request("GET", f"/api/v1/contracts/{contract_id}", auth=auth),
+            404,
+            "not_found",
+        )
+
+        active = self._create_contract(auth).json()["contract"]
+        active_id = active["id"]
+        activated = self.request(
+            "POST", f"/api/v1/contracts/{active_id}/versions/1/activate", auth=auth
+        )
+        self.assertEqual(activated.status, 200)
+        self.assert_error(
+            self.request("DELETE", f"/api/v1/contracts/{active_id}", auth=auth),
+            409,
+            "contract_not_draft",
         )
 
 

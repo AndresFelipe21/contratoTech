@@ -20,6 +20,7 @@ from contrato_tech.domain.deliverables import (
     serialize_criteria,
 )
 from contrato_tech.domain.identity import ConflictError, from_iso, to_iso
+from contrato_tech.infrastructure.db import INTEGRITY_ERRORS
 
 
 def _deliverable_from_row(row: sqlite3.Row) -> Deliverable:
@@ -182,7 +183,7 @@ class SubmissionRepository:
                     submission.status.value,
                 ),
             )
-        except sqlite3.IntegrityError as exc:
+        except INTEGRITY_ERRORS as exc:
             raise ConflictError(
                 "Ya existe ese numero de envio para el entregable."
             ) from exc
@@ -248,7 +249,7 @@ class DecisionRepository:
                     to_iso(decision.decided_at),
                 ),
             )
-        except sqlite3.IntegrityError as exc:
+        except INTEGRITY_ERRORS as exc:
             raise ConflictError(
                 "El envio indicado ya tiene una decision registrada."
             ) from exc
